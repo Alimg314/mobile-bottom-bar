@@ -58,62 +58,81 @@ add_action( 'admin_enqueue_scripts', 'mbb_enqueue_admin_assets' );
  * @param array<string, mixed> $item  Item values.
  */
 function mbb_render_item_row( $index, $item ) {
-	$label     = (string) ( $item['label'] ?? '' );
-	$raw_type  = (string) ( $item['type'] ?? 'link' );
-	$type      = in_array( $raw_type, array( 'link', 'home', 'search' ), true ) ? $raw_type : 'link';
-	$url       = (string) ( $item['url'] ?? '' );
-	$svg       = (string) ( $item['svg'] ?? '' );
-	$hide_url  = ( 'link' !== $type );
+	$label    = (string) ( $item['label'] ?? '' );
+	$raw_type = (string) ( $item['type'] ?? 'link' );
+	$type     = in_array( $raw_type, array( 'link', 'home', 'search' ), true ) ? $raw_type : 'link';
+	$url      = (string) ( $item['url'] ?? '' );
+	$svg      = (string) ( $item['svg'] ?? '' );
+	$hide_url = ( 'link' !== $type );
+
+	if ( 'home' === $type ) {
+		$meta_text = 'صفحه اصلی (خودکار)';
+		$meta_dir  = 'rtl';
+	} elseif ( 'search' === $type ) {
+		$meta_text = 'پنجره جستجو';
+		$meta_dir  = 'rtl';
+	} else {
+		$meta_text = '' !== $url ? $url : '/';
+		$meta_dir  = 'ltr';
+	}
 	?>
 	<div class="mbb-item-row" data-index="<?php echo esc_attr( (string) $index ); ?>">
-		<div class="mbb-item-head">
-			<div class="mbb-item-title-wrap">
-				<span class="mbb-svg-preview"><?php echo $svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
-				<strong class="mbb-item-heading"><?php echo esc_html( '' !== $label ? $label : 'گزینه جدید' ); ?></strong>
-			</div>
-			<div class="mbb-item-actions">
-				<button type="button" class="button button-small mbb-move-up" title="انتقال به بالا">▲</button>
-				<button type="button" class="button button-small mbb-move-down" title="انتقال به پایین">▼</button>
-				<button type="button" class="button button-small mbb-remove-item">حذف</button>
-			</div>
-		</div>
+		<details class="mbb-item-details">
+			<summary class="mbb-item-head">
+				<span class="mbb-item-title-wrap">
+					<span class="mbb-svg-preview"><?php echo $svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></span>
+					<span class="mbb-item-title-meta">
+						<strong class="mbb-item-heading"><?php echo esc_html( '' !== $label ? $label : 'گزینه جدید' ); ?></strong>
+						<span class="mbb-item-meta" dir="<?php echo esc_attr( $meta_dir ); ?>"><?php echo esc_html( $meta_text ); ?></span>
+					</span>
+				</span>
+			</summary>
 
-		<div class="mbb-item-grid">
-			<div class="mbb-field">
-				<label>عنوان گزینه</label>
-				<input type="text"
-					class="regular-text mbb-item-label-input"
-					name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][label]"
-					value="<?php echo esc_attr( $label ); ?>"
-					placeholder="مثلاً: خانه" />
-			</div>
+			<div class="mbb-item-body">
+				<div class="mbb-item-grid">
+					<div class="mbb-field">
+						<label>عنوان گزینه</label>
+						<input type="text"
+							class="regular-text mbb-item-label-input"
+							name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][label]"
+							value="<?php echo esc_attr( $label ); ?>"
+							placeholder="مثلاً: خانه" />
+					</div>
 
-			<div class="mbb-field">
-				<label>نوع عملکرد</label>
-				<select class="mbb-item-type-select" name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][type]">
-					<option value="link" <?php selected( $type, 'link' ); ?>>لینک صفحه دلخواه</option>
-					<option value="home" <?php selected( $type, 'home' ); ?>>صفحه اصلی (تشخیص خودکار)</option>
-					<option value="search" <?php selected( $type, 'search' ); ?>>باز کردن پنجره جستجو</option>
-				</select>
-			</div>
+					<div class="mbb-field">
+						<label>نوع عملکرد</label>
+						<select class="mbb-item-type-select" name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][type]">
+							<option value="link" <?php selected( $type, 'link' ); ?>>لینک صفحه دلخواه</option>
+							<option value="home" <?php selected( $type, 'home' ); ?>>صفحه اصلی (تشخیص خودکار)</option>
+							<option value="search" <?php selected( $type, 'search' ); ?>>باز کردن پنجره جستجو</option>
+						</select>
+					</div>
 
-			<div class="mbb-field mbb-url-field <?php echo $hide_url ? 'is-hidden' : ''; ?>">
-				<label>لینک (URL)</label>
-				<input type="text"
-					dir="ltr"
-					class="regular-text code"
-					name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][url]"
-					value="<?php echo esc_attr( $url ); ?>"
-					placeholder="/blog/ یا https://..." />
-			</div>
+					<div class="mbb-field mbb-url-field <?php echo $hide_url ? 'is-hidden' : ''; ?>">
+						<label>لینک (URL)</label>
+						<input type="text"
+							dir="ltr"
+							class="regular-text code mbb-item-url-input"
+							name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][url]"
+							value="<?php echo esc_attr( $url ); ?>"
+							placeholder="/blog/ یا https://..." />
+					</div>
 
-			<div class="mbb-field mbb-field-full">
-				<label>کد SVG آیکون (پیشنهاد: <code>viewBox="0 0 24 24"</code> با <code>stroke="currentColor"</code>)</label>
-				<textarea rows="3"
-					dir="ltr"
-					class="large-text code mbb-svg-textarea"
-					name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][svg]"><?php echo esc_textarea( $svg ); ?></textarea>
+					<div class="mbb-field mbb-field-full">
+						<label>کد SVG آیکون (پیشنهاد: <code>viewBox="0 0 24 24"</code> با <code>stroke="currentColor"</code>)</label>
+						<textarea rows="3"
+							dir="ltr"
+							class="large-text code mbb-svg-textarea"
+							name="mbb_settings[items][<?php echo esc_attr( (string) $index ); ?>][svg]"><?php echo esc_textarea( $svg ); ?></textarea>
+					</div>
+				</div>
 			</div>
+		</details>
+
+		<div class="mbb-item-actions">
+			<button type="button" class="button button-small mbb-move-up" title="انتقال به بالا" aria-label="انتقال به بالا">▲</button>
+			<button type="button" class="button button-small mbb-move-down" title="انتقال به پایین" aria-label="انتقال به پایین">▼</button>
+			<button type="button" class="button button-small mbb-remove-item">حذف</button>
 		</div>
 	</div>
 	<?php
@@ -267,61 +286,84 @@ function mbb_render_admin_page() {
 							</tr>
 						</table>
 					</div>
+					<div class="mbb-card">
+						<div class="mbb-card-head">
+							<h2>۳. گزینه‌های منو (Menu Items)</h2>
+							<div class="mbb-card-actions">
+								<button type="button" class="button button-secondary" id="mbbToggleAllItems" commandfor="mbbItemsList" command="--toggle-all" aria-expanded="false">
+									<span class="mbb-expand-label">باز کردن همه</span>
+									<span class="mbb-collapse-label">بستن همه</span>
+								</button>
+								<button type="button" class="button button-secondary" id="mbbAddItem">+ افزودن گزینه جدید</button>
+							</div>
+						</div>
+						<p class="description">برای ویرایش عنوان، نوع عملکرد، لینک و کد SVG روی هر گزینه کلیک کنید تا باز شود. همچنین می‌توانید گزینه‌ها را جابه‌جا یا حذف کنید.</p>
+
+						<div id="mbbItemsList" class="mbb-items-list">
+							<?php
+							foreach ( $settings['items'] as $idx => $item ) {
+								mbb_render_item_row( $idx, $item );
+							}
+							?>
+						</div>
+					</div>
+
+					<div class="mbb-submit-bar">
+						<button type="submit" name="mbb_action" value="save" class="button button-primary button-large">ذخیره تغییرات</button>
+						<button type="submit" name="mbb_action" value="reset" class="button button-secondary button-large" onclick="return confirm('آیا مطمئن هستید که می‌خواهید تنظیمات به حالت پیش‌فرض بازگردد؟');">بازگردانی به پیش‌فرض</button>
+					</div>
 				</div>
 
 				<aside class="mbb-editor-preview">
 					<div class="mbb-card mbb-preview-card" id="mbbLivePreview">
 						<div class="mbb-preview-head">
-							<h2>پیش‌نمایش زنده موبایل</h2>
+							<div class="mbb-preview-title-row">
+								<h2>پیش‌نمایش زنده موبایل</h2>
+								<span class="mbb-preview-size-badge" dir="ltr">390 × 844 px</span>
+							</div>
 							<span class="mbb-preview-hint">برای تست حالت فعال روی گزینه‌ها کلیک کنید</span>
 						</div>
 						<div class="mbb-phone-frame">
-							<div class="mbb-phone-notch"></div>
 							<div class="mbb-phone-screen">
-								<div class="mbb-phone-header">
-									<span class="mbb-phone-dot"></span>
-									<span class="mbb-phone-brand"><?php echo esc_html( get_bloginfo( 'name' ) ?: 'پیش‌نمایش سایت' ); ?></span>
-								</div>
-								<div class="mbb-phone-skeleton">
-									<div class="mbb-skel-hero"></div>
-									<div class="mbb-skel-row"></div>
-									<div class="mbb-skel-row short"></div>
-									<div class="mbb-skel-cards">
-										<span></span>
-										<span></span>
+								<div class="mbb-phone-viewport">
+									<div class="mbb-phone-statusbar" aria-hidden="true">
+										<span class="mbb-phone-time">9:41</span>
+										<span class="mbb-phone-island"></span>
+										<span class="mbb-phone-indicators">
+											<svg viewBox="0 0 24 14" width="22" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="18" height="8" rx="2"></rect><line x1="22" y1="5.5" x2="22" y2="8.5"></line><rect x="3.5" y="5.2" width="11" height="3.6" rx="0.8" fill="currentColor" stroke="none"></rect></svg>
+										</span>
 									</div>
-								</div>
-								<div class="mbb-preview-bar-wrap" id="mbbPreviewWrap">
-									<div class="mbb-preview-scroll-tab" id="mbbPreviewScroll" title="دکمه بازگشت به بالا">
-										<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="6 11 12 5 18 11"></polyline></svg>
+									<div class="mbb-phone-content">
+										<div class="mbb-phone-header">
+											<span class="mbb-phone-dot"></span>
+											<span class="mbb-phone-brand"><?php echo esc_html( get_bloginfo( 'name' ) ?: 'پیش‌نمایش سایت' ); ?></span>
+										</div>
+										<div class="mbb-phone-skeleton">
+											<div class="mbb-skel-hero"></div>
+											<div class="mbb-skel-row"></div>
+											<div class="mbb-skel-row short"></div>
+											<div class="mbb-skel-cards">
+												<span></span>
+												<span></span>
+											</div>
+											<div class="mbb-skel-list">
+												<span></span>
+												<span></span>
+											</div>
+										</div>
 									</div>
-									<div class="mbb-preview-nav" id="mbbPreviewNav"></div>
+									<div class="mbb-preview-bar-wrap" id="mbbPreviewWrap">
+										<div class="mbb-preview-scroll-tab" id="mbbPreviewScroll" title="دکمه بازگشت به بالا">
+											<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="6 11 12 5 18 11"></polyline></svg>
+										</div>
+										<div class="mbb-preview-nav" id="mbbPreviewNav"></div>
+									</div>
+									<div class="mbb-phone-home-indicator" aria-hidden="true"></div>
 								</div>
 							</div>
 						</div>
 					</div>
 				</aside>
-			</div>
-
-			<div class="mbb-card">
-				<div class="mbb-card-head">
-					<h2>۳. گزینه‌های منو (Menu Items)</h2>
-					<button type="button" class="button button-secondary" id="mbbAddItem">+ افزودن گزینه جدید</button>
-				</div>
-				<p class="description">می‌توانید تعداد گزینه‌ها، ترتیب، عنوان، نوع عملکرد (لینک دلخواه، تشخیص خودکار صفحه اصلی یا پنجره جستجو) و کد SVG هر گزینه را تغییر دهید.</p>
-
-				<div id="mbbItemsList" class="mbb-items-list">
-					<?php
-					foreach ( $settings['items'] as $idx => $item ) {
-						mbb_render_item_row( $idx, $item );
-					}
-					?>
-				</div>
-			</div>
-
-			<div class="mbb-submit-bar">
-				<button type="submit" name="mbb_action" value="save" class="button button-primary button-large">ذخیره تغییرات</button>
-				<button type="submit" name="mbb_action" value="reset" class="button button-secondary button-large" onclick="return confirm('آیا مطمئن هستید که می‌خواهید تنظیمات به حالت پیش‌فرض بازگردد؟');">بازگردانی به پیش‌فرض</button>
 			</div>
 		</form>
 

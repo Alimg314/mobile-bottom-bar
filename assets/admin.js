@@ -43,6 +43,47 @@
 		return svg.outerHTML;
 	}
 
+	function updateItemMeta($row) {
+		var type = $row.find('.mbb-item-type-select').val();
+		var $meta = $row.find('.mbb-item-meta');
+		if (!$meta.length) {
+			return;
+		}
+		if (type === 'home') {
+			$meta.attr('dir', 'rtl').text('صفحه اصلی (خودکار)');
+		} else if (type === 'search') {
+			$meta.attr('dir', 'rtl').text('پنجره جستجو');
+		} else {
+			var url = $.trim($row.find('.mbb-item-url-input').val()) || '/';
+			$meta.attr('dir', 'ltr').text(url);
+		}
+	}
+
+	function syncToggleAllButton() {
+		var btn = document.getElementById('mbbToggleAllItems');
+		var list = document.getElementById('mbbItemsList');
+		if (!btn || !list) {
+			return;
+		}
+		var items = list.querySelectorAll('.mbb-item-details');
+		var allOpen = items.length > 0 && Array.prototype.every.call(items, function (details) {
+			return details.open;
+		});
+		btn.setAttribute('aria-expanded', allOpen ? 'true' : 'false');
+	}
+
+	function toggleAllItems(listEl, btnEl) {
+		if (!listEl || !btnEl) {
+			return;
+		}
+		var expand = btnEl.getAttribute('aria-expanded') !== 'true';
+		var items = listEl.querySelectorAll('.mbb-item-details');
+		Array.prototype.forEach.call(items, function (details) {
+			details.open = expand;
+		});
+		syncToggleAllButton();
+	}
+
 	function clampInt(val, min, max, fallback) {
 		var n = parseInt(val, 10);
 		if (isNaN(n)) {
@@ -158,14 +199,19 @@
 			}
 			var nextIndex = $list.find('.mbb-item-row').length;
 			var html = templateHtml.replace(/__INDEX__/g, String(nextIndex));
-			$list.append(html);
+			var $newRow = $(html);
+			$newRow.find('.mbb-item-details').prop('open', true);
+			$list.append($newRow);
 			reindexRows();
+			syncToggleAllButton();
 			renderLivePreview();
+			$newRow.find('.mbb-item-label-input').trigger('focus');
 		});
 
 		$list.on('click', '.mbb-remove-item', function () {
 			$(this).closest('.mbb-item-row').remove();
 			reindexRows();
+			syncToggleAllButton();
 			renderLivePreview();
 		});
 
@@ -193,7 +239,12 @@
 			var $row = $(this).closest('.mbb-item-row');
 			var hideUrl = $(this).val() !== 'link';
 			$row.find('.mbb-url-field').toggleClass('is-hidden', hideUrl);
+			updateItemMeta($row);
 			renderLivePreview();
+		});
+
+		$list.on('input', '.mbb-item-url-input', function () {
+			updateItemMeta($(this).closest('.mbb-item-row'));
 		});
 
 		$list.on('input', '.mbb-item-label-input', function () {
@@ -208,6 +259,25 @@
 			renderLivePreview();
 		});
 
+		document.addEventListener('command', function (event) {
+			if (event.command !== '--toggle-all' || !event.target || event.target.id !== 'mbbItemsList') {
+				return;
+			}
+			toggleAllItems(event.target, event.source);
+		}, { capture: true });
+
+		if (!Object.hasOwn(HTMLButtonElement.prototype, 'commandForElement')) {
+			$('#mbbToggleAllItems').on('click', function () {
+				toggleAllItems(document.getElementById('mbbItemsList'), this);
+			});
+		}
+
+		document.addEventListener('toggle', function (event) {
+			if (event.target && event.target.matches && event.target.matches('#mbbItemsList .mbb-item-details')) {
+				syncToggleAllButton();
+			}
+		}, { capture: true });
+
 		$('#mbbSettingsForm').on('input change', '.mbb-live-input, .mbb-color-field, #mbb_enabled, #mbb_show_scroll_top', renderLivePreview);
 
 		$('#mbbPreviewNav').on('click', '.mbb-preview-item', function () {
@@ -215,6 +285,7 @@
 			renderLivePreview();
 		});
 
+		syncToggleAllButton();
 		renderLivePreview();
 	});
 })(jQuery);
