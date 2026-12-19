@@ -3,7 +3,7 @@
  * Plugin Name:       نوار پایین موبایل (Mobile Bottom Bar)
  * Plugin URI:        https://github.com/Alimg314/mobile-bottom-bar
  * Description:       افزونه وردپرس برای ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل با پیش‌نمایش زنده چنداندازه (۳۶۰، ۳۹۰ و ۷۶۸ پیکسل)، ۶ استایل گزینه فعال، پشتیبانی چندزبانگی (WPML/Polylang)، تنظیمات تبلت و سایه، ویرایشگر جمع‌شونده گزینه‌ها و دریافت خودکار آپدیت از گیت‌هاب.
- * Version:           1.3.0
+ * Version:           1.3.1
  * Requires at least: 6.0
  * Tested up to:      6.7
  * Requires PHP:      7.4
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MBB_VERSION', '1.3.0' );
+define( 'MBB_VERSION', '1.3.1' );
 define( 'MBB_MIN_PHP', '7.4' );
 define( 'MBB_MIN_WP', '6.0' );
 define( 'MBB_TESTED_WP', '6.7' );
@@ -1243,7 +1243,12 @@ function mbb_render_footer_bar() {
 add_action( 'wp_footer', 'mbb_render_footer_bar', 15 );
 
 /**
- * Lightweight GitHub Releases auto-updater using native WordPress Update APIs.
+ * Reliable, zero-rate-limit GitHub Releases auto-updater using native WordPress Update APIs.
+ *
+ * Strategy order:
+ *  1. HEAD redirect on github.com/{repo}/releases/latest (no GitHub API rate limit).
+ *  2. Raw readme.txt Stable tag from raw.githubusercontent.com (no GitHub API rate limit).
+ *  3. api.github.com/repos/{repo}/releases/latest (fallback only).
  */
 class MBB_GitHub_Updater {
 
@@ -1251,6 +1256,13 @@ class MBB_GitHub_Updater {
 	 * Transient cache key for GitHub latest release payload.
 	 */
 	const CACHE_KEY = 'mbb_github_release_info';
+
+	/**
+	 * Singleton instance.
+	 *
+	 * @var MBB_GitHub_Updater|null
+	 */
+	private static $instance = null;
 
 	/**
 	 * Plugin basename (e.g. mobile-bottom-bar/mobile-bottom-bar.php).
@@ -1267,53 +1279,231 @@ class MBB_GitHub_Updater {
 	private $plugin_slug = 'mobile-bottom-bar';
 
 	/**
-	 * Wire WordPress update filters.
+	 * Diagnostic error message from the most recent lookup attempt.
+	 *
+	 * @var string
+	 */
+	private $last_error = '';
+
+	/**
+	 * Return singleton updater instance.
+	 *
+	 * @return MBB_GitHub_Updater
+	 */
+	public static function instance() {
+		if ( null === self::$instance ) {
+			self::$instance = new self();
+		}
+		return self::$instance;
+	}
+
+	/**
+	 * Return the last diagnostic error message.
+	 *
+	 * @return string
+	 */
+	public function get_last_error() {
+		return $this->last_error;
+	}
+
+	/**
+	 * Wire WordPress update filters (must run on WP-Cron as well as admin requests).
 	 */
 	public function __construct() {
 		$this->plugin_basename = plugin_basename( MBB_PLUGIN_FILE );
 
+		add_filter( 'update_plugins_github.com', array( $this, 'filter_update_plugins_hostname' ), 10, 4 );
 		add_filter( 'pre_set_site_transient_update_plugins', array( $this, 'check_for_update' ) );
 		add_filter( 'plugins_api', array( $this, 'plugin_info' ), 20, 3 );
 		add_filter( 'upgrader_source_selection', array( $this, 'normalize_extracted_dir' ), 10, 4 );
+		add_action( 'upgrader_process_complete', array( $this, 'purge_cache_after_upgrade' ), 10, 2 );
 	}
 
 	/**
-	 * Fetch latest release details from GitHub API with 6-hour caching.
+	 * Default HTTP headers for GitHub requests.
 	 *
-	 * @param bool $force_refresh Bypass transient cache when true.
-	 * @return array<string, mixed>|null
+	 * @return array<string, string>
 	 */
-	public function get_release_info( $force_refresh = false ) {
-		if ( ! $force_refresh ) {
-			$cached = get_transient( self::CACHE_KEY );
-			if ( is_array( $cached ) ) {
-				return $cached;
-			}
-			if ( 'none' === $cached ) {
-				return null;
+	private function get_http_headers() {
+		return array(
+			'User-Agent' => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . home_url( '/' ),
+		);
+	}
+
+	/**
+	 * Resolve download ZIP URL for a given release tag, preferring the uploaded release asset.
+	 *
+	 * @param string $tag Release tag (e.g. v1.3.1).
+	 * @return string
+	 */
+	private function resolve_package_url( $tag ) {
+		$asset_url = sprintf( 'https://github.com/%s/releases/download/%s/%s.zip', MBB_GITHUB_REPO, rawurlencode( $tag ), $this->plugin_slug );
+		$head      = wp_remote_head(
+			$asset_url,
+			array(
+				'timeout'     => 8,
+				'redirection' => 0,
+				'headers'     => $this->get_http_headers(),
+			)
+		);
+
+		if ( ! is_wp_error( $head ) ) {
+			$code = (int) wp_remote_retrieve_response_code( $head );
+			if ( 200 === $code || 302 === $code || 301 === $code ) {
+				return esc_url_raw( $asset_url );
 			}
 		}
 
+		return esc_url_raw( sprintf( 'https://github.com/%s/archive/refs/tags/%s.zip', MBB_GITHUB_REPO, rawurlencode( $tag ) ) );
+	}
+
+	/**
+	 * Fetch changelog text from raw readme.txt (no API rate limit).
+	 *
+	 * @param int $timeout Request timeout in seconds.
+	 * @return array<string, string> Array with optional 'raw' and 'changelog'.
+	 */
+	private function fetch_raw_readme( $timeout = 6 ) {
+		$url      = sprintf( 'https://raw.githubusercontent.com/%s/main/readme.txt', MBB_GITHUB_REPO );
+		$response = wp_remote_get(
+			$url,
+			array(
+				'timeout' => $timeout,
+				'headers' => $this->get_http_headers(),
+			)
+		);
+
+		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+			return array();
+		}
+
+		$raw       = (string) wp_remote_retrieve_body( $response );
+		$changelog = '';
+		if ( preg_match( '/==\s*Changelog\s*==\s*(.+)$/is', $raw, $matches ) ) {
+			$changelog = wp_kses_post( wpautop( trim( $matches[1] ) ) );
+		}
+
+		return array(
+			'raw'       => $raw,
+			'changelog' => $changelog,
+		);
+	}
+
+	/**
+	 * Tier 1: Fetch latest tag via HEAD redirect on github.com/{repo}/releases/latest (zero rate limit).
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function fetch_via_release_redirect() {
+		$latest_url = sprintf( 'https://github.com/%s/releases/latest', MBB_GITHUB_REPO );
+		$response   = wp_remote_head(
+			$latest_url,
+			array(
+				'timeout'     => 12,
+				'redirection' => 0,
+				'headers'     => $this->get_http_headers(),
+			)
+		);
+
+		if ( is_wp_error( $response ) ) {
+			$this->last_error = 'redirect_error: ' . $response->get_error_message();
+			return null;
+		}
+
+		$code     = (int) wp_remote_retrieve_response_code( $response );
+		$location = (string) wp_remote_retrieve_header( $response, 'location' );
+
+		if ( ! in_array( $code, array( 301, 302, 303, 307, 308 ), true ) || '' === $location ) {
+			$this->last_error = sprintf( 'redirect_http_%d', $code );
+			return null;
+		}
+
+		if ( ! preg_match( '#/releases/tag/([^/?\#]+)#i', $location, $matches ) ) {
+			$this->last_error = 'redirect_no_tag';
+			return null;
+		}
+
+		$tag     = rawurldecode( trim( $matches[1] ) );
+		$version = ltrim( $tag, "vV \t\n\r" );
+		if ( '' === $version ) {
+			$this->last_error = 'redirect_empty_version';
+			return null;
+		}
+
+		$readme = $this->fetch_raw_readme( 6 );
+
+		return array(
+			'version'      => $version,
+			'package'      => $this->resolve_package_url( $tag ),
+			'url'          => esc_url_raw( sprintf( 'https://github.com/%s/releases/tag/%s', MBB_GITHUB_REPO, rawurlencode( $tag ) ) ),
+			'published_at' => sanitize_text_field( (string) wp_remote_retrieve_header( $response, 'last-modified' ) ),
+			'body'         => $readme['changelog'] ?? '',
+			'source'       => 'redirect',
+		);
+	}
+
+	/**
+	 * Tier 2: Fetch latest version from raw.githubusercontent.com readme.txt Stable tag (zero rate limit).
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function fetch_via_raw_readme() {
+		$readme = $this->fetch_raw_readme( 12 );
+		if ( empty( $readme['raw'] ) ) {
+			$this->last_error .= ' | raw_readme_failed';
+			return null;
+		}
+
+		if ( ! preg_match( '/^Stable\s+tag:\s*([0-9][0-9.\-a-zA-Z]*)/mi', $readme['raw'], $matches ) ) {
+			$this->last_error .= ' | raw_no_stable_tag';
+			return null;
+		}
+
+		$version = trim( $matches[1] );
+		$tag     = 'v' . ltrim( $version, 'vV' );
+
+		return array(
+			'version'      => $version,
+			'package'      => $this->resolve_package_url( $tag ),
+			'url'          => esc_url_raw( sprintf( 'https://github.com/%s/releases/tag/%s', MBB_GITHUB_REPO, rawurlencode( $tag ) ) ),
+			'published_at' => '',
+			'body'         => $readme['changelog'] ?? '',
+			'source'       => 'raw_readme',
+		);
+	}
+
+	/**
+	 * Tier 3: Fallback to GitHub REST API (subject to 60 req/hr per shared IP).
+	 *
+	 * @return array<string, mixed>|null
+	 */
+	private function fetch_via_github_api() {
 		$api_url  = sprintf( 'https://api.github.com/repos/%s/releases/latest', MBB_GITHUB_REPO );
 		$response = wp_remote_get(
 			$api_url,
 			array(
 				'timeout' => 10,
-				'headers' => array(
-					'Accept'     => 'application/vnd.github+json',
-					'User-Agent' => 'WordPress/' . get_bloginfo( 'version' ) . '; ' . home_url( '/' ),
+				'headers' => array_merge(
+					$this->get_http_headers(),
+					array( 'Accept' => 'application/vnd.github+json' )
 				),
 			)
 		);
 
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			set_transient( self::CACHE_KEY, 'none', HOUR_IN_SECONDS );
+		if ( is_wp_error( $response ) ) {
+			$this->last_error .= ' | api_error: ' . $response->get_error_message();
+			return null;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 200 !== $code ) {
+			$this->last_error .= sprintf( ' | api_http_%d', $code );
 			return null;
 		}
 
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( ! is_array( $data ) || empty( $data['tag_name'] ) ) {
-			set_transient( self::CACHE_KEY, 'none', HOUR_IN_SECONDS );
+			$this->last_error .= ' | api_invalid_json';
 			return null;
 		}
 
@@ -1334,24 +1524,117 @@ class MBB_GitHub_Updater {
 		}
 
 		if ( '' === $version || '' === $package ) {
-			set_transient( self::CACHE_KEY, 'none', HOUR_IN_SECONDS );
+			$this->last_error .= ' | api_missing_package';
 			return null;
 		}
 
-		$info = array(
+		return array(
 			'version'      => $version,
 			'package'      => $package,
 			'url'          => ! empty( $data['html_url'] ) ? esc_url_raw( (string) $data['html_url'] ) : 'https://github.com/' . MBB_GITHUB_REPO,
 			'published_at' => ! empty( $data['published_at'] ) ? sanitize_text_field( (string) $data['published_at'] ) : '',
 			'body'         => ! empty( $data['body'] ) ? wp_kses_post( wpautop( (string) $data['body'] ) ) : '',
+			'source'       => 'github_api',
 		);
+	}
 
+	/**
+	 * Fetch latest release details with 6-hour success cache and 10-minute error cache.
+	 *
+	 * @param bool $force_refresh Bypass transient cache when true.
+	 * @return array<string, mixed>|null
+	 */
+	public function get_release_info( $force_refresh = false ) {
+		if ( ! $force_refresh ) {
+			$cached = get_transient( self::CACHE_KEY );
+			if ( is_array( $cached ) ) {
+				if ( isset( $cached['error'] ) ) {
+					$this->last_error = (string) $cached['error'];
+					return null;
+				}
+				return $cached;
+			}
+			if ( 'none' === $cached ) {
+				return null;
+			}
+		}
+
+		$this->last_error = '';
+
+		$info = $this->fetch_via_release_redirect();
+		if ( ! $info ) {
+			$info = $this->fetch_via_raw_readme();
+		}
+		if ( ! $info ) {
+			$info = $this->fetch_via_github_api();
+		}
+
+		if ( ! $info ) {
+			set_transient( self::CACHE_KEY, array( 'error' => $this->last_error ), 10 * MINUTE_IN_SECONDS );
+			return null;
+		}
+
+		$this->last_error = '';
 		set_transient( self::CACHE_KEY, $info, 6 * HOUR_IN_SECONDS );
 		return $info;
 	}
 
 	/**
-	 * Inject update metadata when a newer GitHub Release exists.
+	 * Build the WordPress update metadata object for a release payload.
+	 *
+	 * @param array<string, mixed> $release Release metadata.
+	 * @return object
+	 */
+	private function build_update_object( $release ) {
+		return (object) array(
+			'slug'         => $this->plugin_slug,
+			'plugin'       => $this->plugin_basename,
+			'new_version'  => $release['version'],
+			'url'          => $release['url'],
+			'package'      => $release['package'],
+			'requires'     => MBB_MIN_WP,
+			'tested'       => MBB_TESTED_WP,
+			'requires_php' => MBB_MIN_PHP,
+		);
+	}
+
+	/**
+	 * Official WordPress 5.8+ Update URI hook (update_plugins_github.com).
+	 *
+	 * @param array|false $update      Existing update array or false.
+	 * @param array       $plugin_data Plugin header data.
+	 * @param string      $plugin_file Plugin basename.
+	 * @param array       $locales     Installed locales.
+	 * @return array|false
+	 */
+	public function filter_update_plugins_hostname( $update, $plugin_data, $plugin_file, $locales ) {
+		if ( $plugin_file !== $this->plugin_basename ) {
+			return $update;
+		}
+
+		$force   = isset( $_GET['force-check'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$release = $this->get_release_info( $force );
+
+		if ( ! $release || empty( $release['version'] ) ) {
+			return $update;
+		}
+
+		if ( version_compare( MBB_VERSION, $release['version'], '<' ) ) {
+			return array(
+				'slug'         => $this->plugin_slug,
+				'version'      => $release['version'],
+				'url'          => $release['url'],
+				'package'      => $release['package'],
+				'tested'       => MBB_TESTED_WP,
+				'requires_php' => MBB_MIN_PHP,
+			);
+		}
+
+		return false;
+	}
+
+	/**
+	 * Inject update metadata into update_plugins transient when a newer GitHub Release exists.
 	 *
 	 * @param object $transient WordPress update_plugins transient object.
 	 * @return object
@@ -1368,24 +1651,70 @@ class MBB_GitHub_Updater {
 			return $transient;
 		}
 
-		$update_obj = (object) array(
-			'slug'         => $this->plugin_slug,
-			'plugin'       => $this->plugin_basename,
-			'new_version'  => $release['version'],
-			'url'          => $release['url'],
-			'package'      => $release['package'],
-			'requires'     => MBB_MIN_WP,
-			'tested'       => MBB_TESTED_WP,
-			'requires_php' => MBB_MIN_PHP,
-		);
+		$update_obj = $this->build_update_object( $release );
 
 		if ( version_compare( MBB_VERSION, $release['version'], '<' ) ) {
 			$transient->response[ $this->plugin_basename ] = $update_obj;
+			if ( isset( $transient->no_update[ $this->plugin_basename ] ) ) {
+				unset( $transient->no_update[ $this->plugin_basename ] );
+			}
 		} else {
 			$transient->no_update[ $this->plugin_basename ] = $update_obj;
+			if ( isset( $transient->response[ $this->plugin_basename ] ) ) {
+				unset( $transient->response[ $this->plugin_basename ] );
+			}
 		}
 
 		return $transient;
+	}
+
+	/**
+	 * Force an immediate update check and return structured status for admin UI diagnostics.
+	 *
+	 * @return array<string, string>
+	 */
+	public function force_check_now() {
+		delete_transient( self::CACHE_KEY );
+		delete_site_transient( 'update_plugins' );
+
+		$release = $this->get_release_info( true );
+		if ( ! $release || empty( $release['version'] ) ) {
+			return array(
+				'status'  => 'error',
+				'version' => '',
+				'url'     => 'https://github.com/' . MBB_GITHUB_REPO . '/releases',
+				'error'   => '' !== $this->last_error ? $this->last_error : 'unknown_error',
+			);
+		}
+
+		if ( function_exists( 'wp_update_plugins' ) ) {
+			wp_update_plugins();
+		}
+
+		$has_update = version_compare( MBB_VERSION, $release['version'], '<' );
+
+		return array(
+			'status'  => $has_update ? 'update_available' : 'up_to_date',
+			'version' => (string) $release['version'],
+			'url'     => (string) $release['url'],
+			'source'  => (string) ( $release['source'] ?? '' ),
+			'error'   => '',
+		);
+	}
+
+	/**
+	 * Clear cached release info right after this plugin finishes upgrading.
+	 *
+	 * @param \WP_Upgrader $upgrader   Upgrader instance.
+	 * @param array        $hook_extra Extra context.
+	 */
+	public function purge_cache_after_upgrade( $upgrader, $hook_extra ) {
+		if ( empty( $hook_extra['type'] ) || 'plugin' !== $hook_extra['type'] ) {
+			return;
+		}
+		if ( ! empty( $hook_extra['plugins'] ) && is_array( $hook_extra['plugins'] ) && in_array( $this->plugin_basename, $hook_extra['plugins'], true ) ) {
+			delete_transient( self::CACHE_KEY );
+		}
 	}
 
 	/**
@@ -1416,7 +1745,7 @@ class MBB_GitHub_Updater {
 			'last_updated'  => $release['published_at'] ?? '',
 			'download_link' => $release['package'] ?? '',
 			'sections'      => array(
-				'description'  => '<p>افزونه وردپرس برای ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل و تبلت با پیش‌نمایش زنده و دقیق موبایل، ویرایشگر جمع‌شونده گزینه‌ها، تشخیص خودکار صفحه اصلی، جستجوی زنده مستقل و تغییر کامل رنگ‌ها، سایزها و کدهای SVG.</p>',
+				'description'  => '<p>افزونه وردپرس برای ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل و تبلت با پیش‌نمایش زنده چنداندازه، ۶ استایل گزینه فعال، پشتیبانی خودکار چندزبانگی (WPML و Polylang)، تنظیمات تبلت و سایه، پاکسازی ساده هدر موبایل و دریافت خودکار آپدیت از گیت‌هاب.</p>',
 				'installation' => '<p>فایل زیپ افزونه را از مسیر افزونه‌ها بارگذاری و فعال کنید، سپس از منوی <strong>نوار موبایل</strong> تنظیمات دلخواه را اعمال کنید.</p>',
 				'changelog'    => ! empty( $release['body'] ) ? $release['body'] : '<p>نسخه ' . esc_html( $version ) . ' منتشرشده در گیت‌هاب.</p>',
 			),
@@ -1426,10 +1755,10 @@ class MBB_GitHub_Updater {
 	/**
 	 * Ensure GitHub zipball root folder names (e.g. Alimg314-mobile-bottom-bar-abc123) normalize to mobile-bottom-bar/.
 	 *
-	 * @param string        $source        Extracted folder path.
-	 * @param string        $remote_source Remote temp dir.
-	 * @param \WP_Upgrader  $upgrader      WP_Upgrader instance.
-	 * @param array         $hook_extra    Extra hook context.
+	 * @param string       $source        Extracted folder path.
+	 * @param string       $remote_source Remote temp dir.
+	 * @param \WP_Upgrader $upgrader      WP_Upgrader instance.
+	 * @param array        $hook_extra    Extra hook context.
 	 * @return string|\WP_Error
 	 */
 	public function normalize_extracted_dir( $source, $remote_source, $upgrader, $hook_extra ) {
@@ -1457,20 +1786,23 @@ class MBB_GitHub_Updater {
 }
 
 /**
- * Add direct "Settings" action link on the WordPress Plugins list page.
+ * Add direct "Settings" and "Check for updates" action links on the WordPress Plugins list page.
  *
  * @param array<int, string> $links Existing plugin action links.
  * @return array<int, string>
  */
 function mbb_plugin_action_links( $links ) {
 	$settings_url  = admin_url( 'admin.php?page=mobile-bottom-bar' );
+	$check_url     = wp_nonce_url( admin_url( 'admin.php?page=mobile-bottom-bar&mbb_check_update=1' ), 'mbb_check_update_action' );
 	$settings_link = '<a href="' . esc_url( $settings_url ) . '">تنظیمات</a>';
-	array_unshift( $links, $settings_link );
+	$check_link    = '<a href="' . esc_url( $check_url ) . '">بررسی آپدیت</a>';
+	array_unshift( $links, $settings_link, $check_link );
 	return $links;
 }
 add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'mbb_plugin_action_links' );
 
+MBB_GitHub_Updater::instance();
+
 if ( is_admin() ) {
-	new MBB_GitHub_Updater();
 	require_once MBB_PLUGIN_DIR . 'includes/admin-page.php';
 }

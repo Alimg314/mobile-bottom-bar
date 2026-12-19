@@ -147,7 +147,12 @@ function mbb_render_admin_page() {
 		return;
 	}
 
-	$notice = '';
+	$notice        = '';
+	$update_notice = null;
+
+	if ( isset( $_GET['mbb_check_update'] ) && check_admin_referer( 'mbb_check_update_action' ) ) {
+		$update_notice = MBB_GitHub_Updater::instance()->force_check_now();
+	}
 
 	if ( isset( $_POST['mbb_action'] ) && check_admin_referer( 'mbb_save_settings_action', 'mbb_nonce' ) ) {
 		$action = sanitize_key( wp_unslash( $_POST['mbb_action'] ) );
@@ -195,7 +200,30 @@ function mbb_render_admin_page() {
 				گیت‌هاب و آپدیت خودکار:
 				<a href="<?php echo esc_url( 'https://github.com/' . MBB_GITHUB_REPO ); ?>" target="_blank" rel="noopener noreferrer" dir="ltr"><?php echo esc_html( MBB_GITHUB_REPO ); ?></a>
 			</span>
+			<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=mobile-bottom-bar&mbb_check_update=1' ), 'mbb_check_update_action' ) ); ?>" class="button button-small mbb-check-update-btn">بررسی آپدیت جدید</a>
 		</div>
+
+		<?php if ( is_array( $update_notice ) ) : ?>
+			<?php if ( 'update_available' === $update_notice['status'] ) : ?>
+				<div class="notice notice-info is-dismissible">
+					<p>
+						نسخه جدید <strong><?php echo esc_html( $update_notice['version'] ); ?></strong> در گیت‌هاب موجود است!
+						<a href="<?php echo esc_url( admin_url( 'update-core.php' ) ); ?>" class="button button-primary button-small" style="margin-right: 8px;">رفتن به صفحه به‌روزرسانی</a>
+					</p>
+				</div>
+			<?php elseif ( 'up_to_date' === $update_notice['status'] ) : ?>
+				<div class="notice notice-success is-dismissible">
+					<p>افزونه به‌روز است (آخرین نسخه در گیت‌هاب: <strong><?php echo esc_html( $update_notice['version'] ); ?></strong>).</p>
+				</div>
+			<?php else : ?>
+				<div class="notice notice-error is-dismissible">
+					<p>
+						بررسی آپدیت از گیت‌هاب ناموفق بود. علت فنی:
+						<code dir="ltr"><?php echo esc_html( $update_notice['error'] ); ?></code>
+					</p>
+				</div>
+			<?php endif; ?>
+		<?php endif; ?>
 
 		<?php if ( '' !== $notice ) : ?>
 			<div class="notice notice-success is-dismissible"><p><?php echo esc_html( $notice ); ?></p></div>

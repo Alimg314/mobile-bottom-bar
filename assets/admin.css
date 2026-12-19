@@ -32,6 +32,13 @@
 	font-weight: 600;
 }
 
+.mbb-check-update-btn {
+	border-radius: 999px !important;
+	padding: 2px 12px !important;
+	min-height: 28px !important;
+	line-height: 22px !important;
+}
+
 .mbb-editor-layout {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) 360px;

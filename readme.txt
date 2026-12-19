@@ -4,7 +4,7 @@ Author URI: https://amoghise.ir
 Requires at least: 6.0
 Tested up to: 6.7
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,6 +31,11 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 3. از منوی پیشخوان وارد بخش **«نوار موبایل»** شوید و تنظیمات دلخواه را با کمک پیش‌نمایش زنده اعمال و ذخیره کنید.
 
 == Changelog ==
+
+= 1.3.1 =
+* بازنویسی سیستم آپدیت خودکار گیت‌هاب بدون محدودیت Rate Limit (استفاده از ریدایرکت `releases/latest` و پشتیبان `raw.githubusercontent.com` قبل از API)
+* پشتیبانی از هوک رسمی وردپرس `update_plugins_github.com` و اجرای آپدیتر در چک‌های پس‌زمینه WP-Cron (خارج از `is_admin()`)
+* افزودن دکمه «بررسی آپدیت جدید» در صفحه تنظیمات و لینک «بررسی آپدیت» در لیست افزونه‌ها همراه با نمایش دقیق علت خطا در صورت مشکل شبکه
 
 = 1.3.0 =
 * افزودن پشتیبانی خودکار چندزبانگی (WPML و Polylang) با تب اختصاصی گزینه‌های منو برای هر زبان، جهت خودکار RTL/LTR و تشخیص دقیق صفحه اصلی و زیرمسیرها در `frontend.js`
