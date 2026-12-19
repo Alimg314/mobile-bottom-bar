@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       نوار پایین موبایل (Mobile Bottom Bar)
  * Plugin URI:        https://github.com/Alimg314/mobile-bottom-bar
- * Description:       افزونه وردپرس برای ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل با پیش‌نمایش زنده و دقیق موبایل، ویرایشگر جمع‌شونده گزینه‌ها، تشخیص خودکار صفحه اصلی، جستجوی مستقل و دریافت خودکار آپدیت از گیت‌هاب.
- * Version:           1.2.0
+ * Description:       افزونه وردپرس برای ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل با پیش‌نمایش زنده چنداندازه (۳۶۰، ۳۹۰ و ۷۶۸ پیکسل)، ۶ استایل گزینه فعال، پشتیبانی چندزبانگی (WPML/Polylang)، تنظیمات تبلت و سایه، ویرایشگر جمع‌شونده گزینه‌ها و دریافت خودکار آپدیت از گیت‌هاب.
+ * Version:           1.3.0
  * Requires at least: 6.0
  * Tested up to:      6.7
  * Requires PHP:      7.4
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MBB_VERSION', '1.2.0' );
+define( 'MBB_VERSION', '1.3.0' );
 define( 'MBB_MIN_PHP', '7.4' );
 define( 'MBB_MIN_WP', '6.0' );
 define( 'MBB_TESTED_WP', '6.7' );
@@ -45,6 +45,297 @@ function mbb_get_default_icons() {
 }
 
 /**
+ * Return available active item style definitions.
+ *
+ * @return array<string, array<string, string>>
+ */
+function mbb_get_active_styles() {
+	return array(
+		'filled'     => array(
+			'label' => 'کادر رنگی پر (پیش‌فرض)',
+			'desc'  => 'یک مربع/کپسول رنگی دور گزینه فعال قرار می‌گیرد.',
+		),
+		'color_only' => array(
+			'label' => 'شفاف — تغییر رنگ آیکون و متن',
+			'desc'  => 'بدون پس‌زمینه؛ آیکون و متن گزینه فعال رنگ می‌گیرند.',
+		),
+		'icon_only'  => array(
+			'label' => 'شفاف — فقط تغییر رنگ آیکون',
+			'desc'  => 'بدون پس‌زمینه؛ صرفاً آیکون SVG رنگ فعال می‌گیرد.',
+		),
+		'outline'    => array(
+			'label' => 'کادر توخالی با حاشیه رنگی',
+			'desc'  => 'پس‌زمینه شفاف با یک حاشیه رنگی ظریف دور گزینه فعال.',
+		),
+		'top_line'   => array(
+			'label' => 'خط نشانگر بالا',
+			'desc'  => 'یک خط کوچک رنگی بالای گزینه فعال نمایش داده می‌شود.',
+		),
+		'bottom_dot' => array(
+			'label' => 'نقطه نشانگر پایین',
+			'desc'  => 'یک نقطه رنگی ظریف زیر عنوان گزینه فعال قرار می‌گیرد.',
+		),
+	);
+}
+
+/**
+ * Convert a hex color and alpha (0..1) into an rgba() CSS string.
+ *
+ * @param string $hex   Hex color string (#RGB or #RRGGBB).
+ * @param float  $alpha Opacity between 0 and 1.
+ * @return string
+ */
+function mbb_hex_to_rgba( $hex, $alpha ) {
+	$hex   = ltrim( trim( (string) $hex ), '#' );
+	$alpha = max( 0.0, min( 1.0, (float) $alpha ) );
+
+	if ( 3 === strlen( $hex ) ) {
+		$hex = $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2];
+	}
+
+	if ( 6 !== strlen( $hex ) || ! ctype_xdigit( $hex ) ) {
+		$hex = '0F172A';
+	}
+
+	$r = hexdec( substr( $hex, 0, 2 ) );
+	$g = hexdec( substr( $hex, 2, 2 ) );
+	$b = hexdec( substr( $hex, 4, 2 ) );
+
+	return sprintf( 'rgba(%d, %d, %d, %s)', $r, $g, $b, rtrim( rtrim( sprintf( '%.2f', $alpha ), '0' ), '.' ) );
+}
+
+/**
+ * Detect active multilingual plugins (WPML or Polylang) and return normalized language metadata.
+ *
+ * @return array<string, mixed>
+ */
+function mbb_get_multilingual_info() {
+	$rtl_codes = array( 'fa', 'ar', 'he', 'ur', 'ps', 'ku', 'dv', 'yi', 'ckb' );
+	$info      = array(
+		'active'       => false,
+		'provider'     => 'none',
+		'default_lang' => '',
+		'current_lang' => '',
+		'languages'    => array(),
+	);
+
+	if ( has_filter( 'wpml_active_languages' ) ) {
+		$wpml_langs = apply_filters( 'wpml_active_languages', null, array( 'skip_missing' => 0 ) );
+		if ( is_array( $wpml_langs ) && count( $wpml_langs ) >= 2 ) {
+			$default_lang = (string) apply_filters( 'wpml_default_language', '' );
+			$current_lang = (string) apply_filters( 'wpml_current_language', $default_lang );
+			$languages    = array();
+
+			foreach ( $wpml_langs as $code => $lang_data ) {
+				$clean_code = preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $code );
+				if ( '' === $clean_code ) {
+					continue;
+				}
+				$base_code = strtolower( strtok( $clean_code, '-_' ) );
+				$name      = (string) ( $lang_data['native_name'] ?? $lang_data['translated_name'] ?? strtoupper( $clean_code ) );
+				$lang_url  = (string) ( $lang_data['url'] ?? apply_filters( 'wpml_home_url', home_url( '/' ), $clean_code ) );
+				$is_rtl    = ! empty( $lang_data['rtl'] ) || in_array( $base_code, $rtl_codes, true );
+
+				$languages[ $clean_code ] = array(
+					'code'     => $clean_code,
+					'name'     => $name,
+					'dir'      => $is_rtl ? 'rtl' : 'ltr',
+					'home_url' => esc_url_raw( $lang_url ),
+				);
+			}
+
+			if ( count( $languages ) >= 2 ) {
+				$info['active']       = true;
+				$info['provider']     = 'wpml';
+				$info['default_lang'] = isset( $languages[ $default_lang ] ) ? $default_lang : (string) array_key_first( $languages );
+				$info['current_lang'] = isset( $languages[ $current_lang ] ) ? $current_lang : $info['default_lang'];
+				$info['languages']    = $languages;
+				return $info;
+			}
+		}
+	}
+
+	if ( function_exists( 'pll_languages_list' ) ) {
+		$pll_slugs = pll_languages_list( array( 'fields' => 'slug' ) );
+		if ( is_array( $pll_slugs ) && count( $pll_slugs ) >= 2 ) {
+			$default_lang = function_exists( 'pll_default_language' ) ? (string) pll_default_language( 'slug' ) : (string) $pll_slugs[0];
+			$current_lang = function_exists( 'pll_current_language' ) ? (string) pll_current_language( 'slug' ) : $default_lang;
+			$pll_names    = pll_languages_list( array( 'fields' => 'name' ) );
+			$languages    = array();
+
+			foreach ( $pll_slugs as $idx => $slug ) {
+				$clean_code = preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $slug );
+				if ( '' === $clean_code ) {
+					continue;
+				}
+				$base_code = strtolower( strtok( $clean_code, '-_' ) );
+				$lang_url  = function_exists( 'pll_home_url' ) ? (string) pll_home_url( $clean_code ) : home_url( '/' );
+				$is_rtl    = in_array( $base_code, $rtl_codes, true );
+
+				$languages[ $clean_code ] = array(
+					'code'     => $clean_code,
+					'name'     => (string) ( $pll_names[ $idx ] ?? strtoupper( $clean_code ) ),
+					'dir'      => $is_rtl ? 'rtl' : 'ltr',
+					'home_url' => esc_url_raw( $lang_url ),
+				);
+			}
+
+			if ( count( $languages ) >= 2 ) {
+				$info['active']       = true;
+				$info['provider']     = 'polylang';
+				$info['default_lang'] = isset( $languages[ $default_lang ] ) ? $default_lang : (string) array_key_first( $languages );
+				$info['current_lang'] = isset( $languages[ $current_lang ] ) ? $current_lang : $info['default_lang'];
+				$info['languages']    = $languages;
+				return $info;
+			}
+		}
+	}
+
+	return $info;
+}
+
+/**
+ * Return localized UI strings for the frontend bar and search modal.
+ *
+ * @param string $lang_code Active language code (e.g. fa, en, ar, tr, ru).
+ * @return array<string, string>
+ */
+function mbb_get_ui_strings( $lang_code = '' ) {
+	if ( '' === $lang_code ) {
+		$lang_code = get_locale();
+	}
+
+	$base = strtolower( strtok( (string) $lang_code, '-_' ) );
+
+	$catalog = array(
+		'en' => array(
+			'scrollTop'         => 'Back to top',
+			'navLabel'          => 'Mobile quick navigation',
+			'searchTitleFmt'    => 'Search %s',
+			'searchClose'       => 'Close search',
+			'searchPlaceholder' => 'Type to search...',
+			'searchSubmit'      => 'Search',
+			'noResults'         => 'No results found.',
+			'searching'         => 'Searching...',
+			'error'             => 'Could not fetch results. Press search.',
+		),
+		'ar' => array(
+			'scrollTop'         => 'العودة إلى الأعلى',
+			'navLabel'          => 'قائمة التنقل السريع للهاتف',
+			'searchTitleFmt'    => 'البحث في %s',
+			'searchClose'       => 'إغلاق البحث',
+			'searchPlaceholder' => 'اكتب عبارة البحث...',
+			'searchSubmit'      => 'بحث',
+			'noResults'         => 'لم يتم العثور على نتائج.',
+			'searching'         => 'جارٍ البحث...',
+			'error'             => 'حدث خطأ. اضغط على زر البحث.',
+		),
+		'tr' => array(
+			'scrollTop'         => 'Yukarı çık',
+			'navLabel'          => 'Mobil hızlı menü',
+			'searchTitleFmt'    => '%s içinde ara',
+			'searchClose'       => 'Aramayı kapat',
+			'searchPlaceholder' => 'Aramak için yazın...',
+			'searchSubmit'      => 'Ara',
+			'noResults'         => 'Sonuç bulunamadı.',
+			'searching'         => 'Aranıyor...',
+			'error'             => 'Sonuç alınamadı. Aramaya basın.',
+		),
+		'ru' => array(
+			'scrollTop'         => 'Наверх',
+			'navLabel'          => 'Мобильная навигация',
+			'searchTitleFmt'    => 'Поиск по %s',
+			'searchClose'       => 'Закрыть поиск',
+			'searchPlaceholder' => 'Введите запрос...',
+			'searchSubmit'      => 'Поиск',
+			'noResults'         => 'Ничего не найдено.',
+			'searching'         => 'Поиск...',
+			'error'             => 'Ошибка загрузки. Нажмите поиск.',
+		),
+		'fa' => array(
+			'scrollTop'         => 'بازگشت به بالا',
+			'navLabel'          => 'منوی سریع موبایل',
+			'searchTitleFmt'    => 'جستجو در %s',
+			'searchClose'       => 'بستن جستجو',
+			'searchPlaceholder' => 'عبارت مورد نظر را بنویسید...',
+			'searchSubmit'      => 'جستجو',
+			'noResults'         => 'نتیجه‌ای یافت نشد.',
+			'searching'         => 'در حال جستجو...',
+			'error'             => 'خطا در دریافت نتایج. دکمه جستجو را بزنید.',
+		),
+	);
+
+	$selected = $catalog[ $base ] ?? $catalog['fa'];
+
+	return array(
+		'scrollTop'         => __( $selected['scrollTop'], 'mobile-bottom-bar' ),
+		'navLabel'          => __( $selected['navLabel'], 'mobile-bottom-bar' ),
+		'searchTitleFmt'    => __( $selected['searchTitleFmt'], 'mobile-bottom-bar' ),
+		'searchClose'       => __( $selected['searchClose'], 'mobile-bottom-bar' ),
+		'searchPlaceholder' => __( $selected['searchPlaceholder'], 'mobile-bottom-bar' ),
+		'searchSubmit'      => __( $selected['searchSubmit'], 'mobile-bottom-bar' ),
+		'noResults'         => __( $selected['noResults'], 'mobile-bottom-bar' ),
+		'searching'         => __( $selected['searching'], 'mobile-bottom-bar' ),
+		'error'             => __( $selected['error'], 'mobile-bottom-bar' ),
+	);
+}
+
+/**
+ * Return unique normalized home paths for the site and all active WPML/Polylang languages.
+ *
+ * @param array<string, mixed>|null $ml_info Optional precomputed multilingual info.
+ * @return array<int, string>
+ */
+function mbb_get_home_paths( $ml_info = null ) {
+	if ( null === $ml_info ) {
+		$ml_info = mbb_get_multilingual_info();
+	}
+
+	$urls = array( home_url( '/' ) );
+	if ( ! empty( $ml_info['languages'] ) && is_array( $ml_info['languages'] ) ) {
+		foreach ( $ml_info['languages'] as $lang_data ) {
+			if ( ! empty( $lang_data['home_url'] ) ) {
+				$urls[] = (string) $lang_data['home_url'];
+			}
+		}
+	}
+
+	$paths = array( '/' );
+	foreach ( $urls as $url ) {
+		$parsed = wp_parse_url( $url, PHP_URL_PATH );
+		$clean  = rtrim( (string) $parsed, '/' );
+		$clean  = '' !== $clean ? $clean : '/';
+		if ( ! in_array( $clean, $paths, true ) ) {
+			$paths[] = $clean;
+		}
+	}
+
+	return $paths;
+}
+
+/**
+ * Return the active menu items for the current language (with fallback to global items).
+ *
+ * @param array<string, mixed>      $settings Plugin settings.
+ * @param array<string, mixed>|null $ml_info  Optional multilingual metadata.
+ * @return array<int, array<string, string>>
+ */
+function mbb_get_active_items( $settings, $ml_info = null ) {
+	if ( null === $ml_info ) {
+		$ml_info = mbb_get_multilingual_info();
+	}
+
+	if ( ! empty( $ml_info['active'] ) && ! empty( $ml_info['current_lang'] ) ) {
+		$lang_code = (string) $ml_info['current_lang'];
+		if ( ! empty( $settings['items_by_lang'][ $lang_code ] ) && is_array( $settings['items_by_lang'][ $lang_code ] ) ) {
+			return $settings['items_by_lang'][ $lang_code ];
+		}
+	}
+
+	return ( ! empty( $settings['items'] ) && is_array( $settings['items'] ) ) ? $settings['items'] : array();
+}
+
+/**
  * Neutral default plugin settings suitable for any WordPress site.
  *
  * @return array<string, mixed>
@@ -53,23 +344,33 @@ function mbb_get_default_settings() {
 	$icons = mbb_get_default_icons();
 
 	return array(
-		'enabled'               => 1,
-		'breakpoint'            => 1024,
-		'bg_color'              => '#FFFFFF',
-		'border_color'          => '#E2E8F0',
-		'text_color'            => '#334155',
-		'active_color'          => '#FFFFFF',
-		'active_bg_color'       => '#2563EB',
-		'scroll_bg_color'       => '#FFFFFF',
-		'scroll_icon_color'     => '#334155',
-		'font_size'             => 11,
-		'icon_size'             => 21,
-		'bar_height'            => 62,
-		'border_radius'         => 18,
-		'show_scroll_top'       => 1,
-		'hide_header_selectors' => '',
-		'custom_mobile_css'     => '',
-		'items'                 => array(
+		'enabled'                 => 1,
+		'breakpoint'              => 1024,
+		'bg_color'                => '#FFFFFF',
+		'border_color'            => '#E2E8F0',
+		'text_color'              => '#334155',
+		'active_color'            => '#FFFFFF',
+		'active_bg_color'         => '#2563EB',
+		'active_style'            => 'filled',
+		'shadow_color'            => '#0F172A',
+		'shadow_opacity'          => 12,
+		'scroll_bg_color'         => '#FFFFFF',
+		'scroll_icon_color'       => '#334155',
+		'font_size'               => 11,
+		'icon_size'               => 21,
+		'bar_height'              => 62,
+		'border_radius'           => 18,
+		'tablet_max_width'        => 560,
+		'tablet_bar_height'       => 62,
+		'tablet_font_size'        => 11,
+		'tablet_padding_x'        => 12,
+		'show_scroll_top'         => 1,
+		'hide_mobile_menu_toggle' => 0,
+		'hide_mobile_search'      => 0,
+		'hide_header_selectors'   => '',
+		'custom_mobile_css'       => '',
+		'items_by_lang'           => array(),
+		'items'                   => array(
 			array(
 				'label' => 'خانه',
 				'type'  => 'home',
@@ -121,6 +422,14 @@ function mbb_get_settings() {
 
 	if ( ! isset( $settings['items'] ) || ! is_array( $settings['items'] ) ) {
 		$settings['items'] = $defaults['items'];
+	}
+
+	if ( ! isset( $settings['items_by_lang'] ) || ! is_array( $settings['items_by_lang'] ) ) {
+		$settings['items_by_lang'] = array();
+	}
+
+	if ( ! array_key_exists( $settings['active_style'], mbb_get_active_styles() ) ) {
+		$settings['active_style'] = 'filled';
 	}
 
 	return $settings;
@@ -242,62 +551,111 @@ function mbb_sanitize_hex_with_fallback( $color, $default ) {
 }
 
 /**
+ * Sanitize a single list of menu items.
+ *
+ * @param mixed $raw_items Raw items array from form payload.
+ * @return array<int, array<string, string>>
+ */
+function mbb_sanitize_items_list( $raw_items ) {
+	$clean_items = array();
+
+	if ( empty( $raw_items ) || ! is_array( $raw_items ) ) {
+		return $clean_items;
+	}
+
+	foreach ( $raw_items as $raw_item ) {
+		if ( ! is_array( $raw_item ) ) {
+			continue;
+		}
+
+		$label    = sanitize_text_field( wp_unslash( (string) ( $raw_item['label'] ?? '' ) ) );
+		$raw_type = (string) ( $raw_item['type'] ?? 'link' );
+		$type     = in_array( $raw_type, array( 'link', 'home', 'search' ), true ) ? $raw_type : 'link';
+		$url      = esc_url_raw( wp_unslash( (string) ( $raw_item['url'] ?? '' ) ) );
+		$svg      = mbb_sanitize_svg( (string) ( $raw_item['svg'] ?? '' ) );
+
+		if ( '' === $label && '' === $svg ) {
+			continue;
+		}
+
+		if ( 'link' === $type && '' === $url ) {
+			$url = '/';
+		}
+
+		$clean_items[] = array(
+			'label' => $label,
+			'type'  => $type,
+			'url'   => ( 'link' === $type ) ? $url : '',
+			'svg'   => $svg,
+		);
+	}
+
+	return $clean_items;
+}
+
+/**
  * Sanitize complete settings array before saving.
  *
  * @param array<string, mixed> $input Raw form payload.
  * @return array<string, mixed>
  */
 function mbb_sanitize_settings( $input ) {
-	$defaults = mbb_get_default_settings();
-	$input    = is_array( $input ) ? $input : array();
+	$defaults     = mbb_get_default_settings();
+	$existing     = mbb_get_settings();
+	$input        = is_array( $input ) ? $input : array();
+	$raw_style    = sanitize_key( (string) ( $input['active_style'] ?? $defaults['active_style'] ) );
+	$active_style = array_key_exists( $raw_style, mbb_get_active_styles() ) ? $raw_style : 'filled';
 
 	$clean = array(
-		'enabled'               => ! empty( $input['enabled'] ) ? 1 : 0,
-		'breakpoint'            => min( 1440, max( 480, absint( $input['breakpoint'] ?? $defaults['breakpoint'] ) ) ),
-		'bg_color'              => mbb_sanitize_hex_with_fallback( $input['bg_color'] ?? '', $defaults['bg_color'] ),
-		'border_color'          => mbb_sanitize_hex_with_fallback( $input['border_color'] ?? '', $defaults['border_color'] ),
-		'text_color'            => mbb_sanitize_hex_with_fallback( $input['text_color'] ?? '', $defaults['text_color'] ),
-		'active_color'          => mbb_sanitize_hex_with_fallback( $input['active_color'] ?? '', $defaults['active_color'] ),
-		'active_bg_color'       => mbb_sanitize_hex_with_fallback( $input['active_bg_color'] ?? '', $defaults['active_bg_color'] ),
-		'scroll_bg_color'       => mbb_sanitize_hex_with_fallback( $input['scroll_bg_color'] ?? '', $defaults['scroll_bg_color'] ),
-		'scroll_icon_color'     => mbb_sanitize_hex_with_fallback( $input['scroll_icon_color'] ?? '', $defaults['scroll_icon_color'] ),
-		'font_size'             => min( 22, max( 9, absint( $input['font_size'] ?? $defaults['font_size'] ) ) ),
-		'icon_size'             => min( 40, max( 14, absint( $input['icon_size'] ?? $defaults['icon_size'] ) ) ),
-		'bar_height'            => min( 96, max( 48, absint( $input['bar_height'] ?? $defaults['bar_height'] ) ) ),
-		'border_radius'         => min( 32, max( 0, absint( $input['border_radius'] ?? $defaults['border_radius'] ) ) ),
-		'show_scroll_top'       => ! empty( $input['show_scroll_top'] ) ? 1 : 0,
-		'hide_header_selectors' => mbb_sanitize_selectors( $input['hide_header_selectors'] ?? '' ),
-		'custom_mobile_css'     => mbb_sanitize_custom_css( $input['custom_mobile_css'] ?? '' ),
-		'items'                 => array(),
+		'enabled'                 => ! empty( $input['enabled'] ) ? 1 : 0,
+		'breakpoint'              => min( 1440, max( 480, absint( $input['breakpoint'] ?? $defaults['breakpoint'] ) ) ),
+		'bg_color'                => mbb_sanitize_hex_with_fallback( $input['bg_color'] ?? '', $defaults['bg_color'] ),
+		'border_color'            => mbb_sanitize_hex_with_fallback( $input['border_color'] ?? '', $defaults['border_color'] ),
+		'text_color'              => mbb_sanitize_hex_with_fallback( $input['text_color'] ?? '', $defaults['text_color'] ),
+		'active_color'            => mbb_sanitize_hex_with_fallback( $input['active_color'] ?? '', $defaults['active_color'] ),
+		'active_bg_color'         => mbb_sanitize_hex_with_fallback( $input['active_bg_color'] ?? '', $defaults['active_bg_color'] ),
+		'active_style'            => $active_style,
+		'shadow_color'            => mbb_sanitize_hex_with_fallback( $input['shadow_color'] ?? '', $defaults['shadow_color'] ),
+		'shadow_opacity'          => min( 40, max( 0, absint( $input['shadow_opacity'] ?? $defaults['shadow_opacity'] ) ) ),
+		'scroll_bg_color'         => mbb_sanitize_hex_with_fallback( $input['scroll_bg_color'] ?? '', $defaults['scroll_bg_color'] ),
+		'scroll_icon_color'       => mbb_sanitize_hex_with_fallback( $input['scroll_icon_color'] ?? '', $defaults['scroll_icon_color'] ),
+		'font_size'               => min( 22, max( 9, absint( $input['font_size'] ?? $defaults['font_size'] ) ) ),
+		'icon_size'               => min( 40, max( 14, absint( $input['icon_size'] ?? $defaults['icon_size'] ) ) ),
+		'bar_height'              => min( 96, max( 48, absint( $input['bar_height'] ?? $defaults['bar_height'] ) ) ),
+		'border_radius'           => min( 32, max( 0, absint( $input['border_radius'] ?? $defaults['border_radius'] ) ) ),
+		'tablet_max_width'        => min( 900, max( 360, absint( $input['tablet_max_width'] ?? $defaults['tablet_max_width'] ) ) ),
+		'tablet_bar_height'       => min( 96, max( 48, absint( $input['tablet_bar_height'] ?? $defaults['tablet_bar_height'] ) ) ),
+		'tablet_font_size'        => min( 22, max( 9, absint( $input['tablet_font_size'] ?? $defaults['tablet_font_size'] ) ) ),
+		'tablet_padding_x'        => min( 32, max( 4, absint( $input['tablet_padding_x'] ?? $defaults['tablet_padding_x'] ) ) ),
+		'show_scroll_top'         => ! empty( $input['show_scroll_top'] ) ? 1 : 0,
+		'hide_mobile_menu_toggle' => ! empty( $input['hide_mobile_menu_toggle'] ) ? 1 : 0,
+		'hide_mobile_search'      => ! empty( $input['hide_mobile_search'] ) ? 1 : 0,
+		'hide_header_selectors'   => mbb_sanitize_selectors( $input['hide_header_selectors'] ?? '' ),
+		'custom_mobile_css'       => mbb_sanitize_custom_css( $input['custom_mobile_css'] ?? '' ),
+		'items_by_lang'           => is_array( $existing['items_by_lang'] ?? null ) ? $existing['items_by_lang'] : array(),
+		'items'                   => array(),
 	);
 
-	if ( ! empty( $input['items'] ) && is_array( $input['items'] ) ) {
-		foreach ( $input['items'] as $raw_item ) {
-			if ( ! is_array( $raw_item ) ) {
+	if ( ! empty( $input['items_by_lang'] ) && is_array( $input['items_by_lang'] ) ) {
+		$ml_info      = mbb_get_multilingual_info();
+		$default_lang = (string) ( $ml_info['default_lang'] ?? '' );
+
+		foreach ( $input['items_by_lang'] as $lang_key => $raw_lang_items ) {
+			$clean_lang = preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $lang_key );
+			if ( '' === $clean_lang ) {
 				continue;
 			}
-
-			$label    = sanitize_text_field( wp_unslash( (string) ( $raw_item['label'] ?? '' ) ) );
-			$raw_type = (string) ( $raw_item['type'] ?? 'link' );
-			$type     = in_array( $raw_type, array( 'link', 'home', 'search' ), true ) ? $raw_type : 'link';
-			$url      = esc_url_raw( wp_unslash( (string) ( $raw_item['url'] ?? '' ) ) );
-			$svg      = mbb_sanitize_svg( (string) ( $raw_item['svg'] ?? '' ) );
-
-			if ( '' === $label && '' === $svg ) {
-				continue;
-			}
-
-			if ( 'link' === $type && '' === $url ) {
-				$url = '/';
-			}
-
-			$clean['items'][] = array(
-				'label' => $label,
-				'type'  => $type,
-				'url'   => ( 'link' === $type ) ? $url : '',
-				'svg'   => $svg,
-			);
+			$clean['items_by_lang'][ $clean_lang ] = mbb_sanitize_items_list( $raw_lang_items );
 		}
+
+		if ( '' !== $default_lang && ! empty( $clean['items_by_lang'][ $default_lang ] ) ) {
+			$clean['items'] = $clean['items_by_lang'][ $default_lang ];
+		} elseif ( ! empty( $clean['items_by_lang'] ) ) {
+			$first_lang     = (string) array_key_first( $clean['items_by_lang'] );
+			$clean['items'] = $clean['items_by_lang'][ $first_lang ];
+		}
+	} else {
+		$clean['items'] = mbb_sanitize_items_list( $input['items'] ?? array() );
 	}
 
 	return $clean;
@@ -320,7 +678,11 @@ register_activation_hook( __FILE__, 'mbb_activate_plugin' );
  * @return bool
  */
 function mbb_should_render_frontend( $settings ) {
-	if ( is_admin() || empty( $settings['enabled'] ) || empty( $settings['items'] ) ) {
+	if ( is_admin() || empty( $settings['enabled'] ) ) {
+		return false;
+	}
+
+	if ( empty( mbb_get_active_items( $settings ) ) ) {
 		return false;
 	}
 
@@ -343,6 +705,13 @@ function mbb_enqueue_frontend_assets() {
 		return;
 	}
 
+	$ml_info  = mbb_get_multilingual_info();
+	$lang     = ! empty( $ml_info['current_lang'] ) ? (string) $ml_info['current_lang'] : get_locale();
+	$strings  = mbb_get_ui_strings( $lang );
+	$home_url = ( 'wpml' === $ml_info['provider'] && ! empty( $ml_info['current_lang'] ) )
+		? (string) apply_filters( 'wpml_home_url', home_url( '/' ), $ml_info['current_lang'] )
+		: home_url( '/' );
+
 	wp_enqueue_script(
 		'mbb-frontend',
 		MBB_PLUGIN_URL . 'assets/frontend.js',
@@ -356,10 +725,11 @@ function mbb_enqueue_frontend_assets() {
 		'mbbConfig',
 		array(
 			'restSearchUrl' => esc_url_raw( rest_url( 'wp/v2/search' ) ),
-			'homeUrl'       => esc_url_raw( home_url( '/' ) ),
-			'noResultsText' => 'نتیجه‌ای یافت نشد.',
-			'searchingText' => 'در حال جستجو...',
-			'errorText'     => 'خطا در دریافت نتایج. دکمه جستجو را بزنید.',
+			'homeUrl'       => esc_url_raw( $home_url ),
+			'homePaths'     => mbb_get_home_paths( $ml_info ),
+			'noResultsText' => $strings['noResults'],
+			'searchingText' => $strings['searching'],
+			'errorText'     => $strings['error'],
 		)
 	);
 }
@@ -374,6 +744,11 @@ function mbb_render_footer_bar() {
 		return;
 	}
 
+	$ml_info         = mbb_get_multilingual_info();
+	$active_lang     = ! empty( $ml_info['current_lang'] ) ? (string) $ml_info['current_lang'] : get_locale();
+	$items           = mbb_get_active_items( $settings, $ml_info );
+	$strings         = mbb_get_ui_strings( $active_lang );
+	$bar_dir         = is_rtl() ? 'rtl' : 'ltr';
 	$breakpoint      = absint( $settings['breakpoint'] );
 	$tablet_min      = 769;
 	$bg_color        = esc_attr( $settings['bg_color'] );
@@ -381,21 +756,47 @@ function mbb_render_footer_bar() {
 	$text_color      = esc_attr( $settings['text_color'] );
 	$active_color    = esc_attr( $settings['active_color'] );
 	$active_bg_color = esc_attr( $settings['active_bg_color'] );
+	$active_style    = (string) $settings['active_style'];
+	$shadow_opacity  = min( 40, max( 0, absint( $settings['shadow_opacity'] ) ) );
+	$shadow_alpha    = $shadow_opacity / 100;
+	$shadow_css      = $shadow_opacity > 0 ? '0 6px 20px ' . mbb_hex_to_rgba( $settings['shadow_color'], $shadow_alpha ) : 'none';
+	$scroll_shadow   = $shadow_opacity > 0 ? '0 -4px 12px ' . mbb_hex_to_rgba( $settings['shadow_color'], $shadow_alpha * 0.67 ) : 'none';
 	$scroll_bg_color = esc_attr( $settings['scroll_bg_color'] );
 	$scroll_icon     = esc_attr( $settings['scroll_icon_color'] );
 	$font_size       = absint( $settings['font_size'] );
 	$icon_size       = absint( $settings['icon_size'] );
 	$bar_height      = absint( $settings['bar_height'] );
 	$border_radius   = absint( $settings['border_radius'] );
-	$hide_selectors  = trim( (string) $settings['hide_header_selectors'] );
+	$tablet_width    = min( 900, max( 360, absint( $settings['tablet_max_width'] ) ) );
+	$tablet_height   = min( 96, max( 48, absint( $settings['tablet_bar_height'] ) ) );
+	$tablet_font     = min( 22, max( 9, absint( $settings['tablet_font_size'] ) ) );
+	$tablet_pad_x    = min( 32, max( 4, absint( $settings['tablet_padding_x'] ) ) );
+	$accent_bg       = ( 'filled' === $active_style ) ? 'var(--mbb-active-bg)' : 'var(--mbb-active)';
+	$accent_text     = ( 'filled' === $active_style ) ? 'var(--mbb-active)' : '#FFFFFF';
 	$custom_css      = trim( (string) $settings['custom_mobile_css'] );
-	$home_url        = home_url( '/' );
-	$home_path       = wp_parse_url( $home_url, PHP_URL_PATH );
-	$home_path       = $home_path ? $home_path : '/';
-	$is_home_active  = is_front_page() || is_home();
+
+	$selector_parts = array();
+	if ( ! empty( $settings['hide_mobile_menu_toggle'] ) ) {
+		$selector_parts[] = '.elementor-menu-toggle, .menu-toggle, .site-header-toggle, .mobile-menu-toggle, .ast-mobile-menu-trigger-minimal, .ast-button-wrap .menu-toggle';
+	}
+	if ( ! empty( $settings['hide_mobile_search'] ) ) {
+		$selector_parts[] = '.elementor-widget-search-form, .elementor-search-form__toggle, .site-header-search, .header-search, .ast-search-menu-icon';
+	}
+	$custom_selectors = trim( (string) $settings['hide_header_selectors'] );
+	if ( '' !== $custom_selectors ) {
+		$selector_parts[] = $custom_selectors;
+	}
+	$hide_selectors = implode( ', ', $selector_parts );
+
+	$home_url       = ( 'wpml' === $ml_info['provider'] && ! empty( $ml_info['current_lang'] ) )
+		? (string) apply_filters( 'wpml_home_url', home_url( '/' ), $ml_info['current_lang'] )
+		: home_url( '/' );
+	$home_path      = wp_parse_url( $home_url, PHP_URL_PATH );
+	$home_path      = $home_path ? $home_path : '/';
+	$is_home_active = is_front_page() || is_home();
 	$has_search_item = false;
 
-	foreach ( $settings['items'] as $item ) {
+	foreach ( $items as $item ) {
 		if ( isset( $item['type'] ) && 'search' === $item['type'] ) {
 			$has_search_item = true;
 			break;
@@ -410,12 +811,19 @@ function mbb_render_footer_bar() {
 		--mbb-text: <?php echo $text_color; ?>;
 		--mbb-active: <?php echo $active_color; ?>;
 		--mbb-active-bg: <?php echo $active_bg_color; ?>;
+		--mbb-accent: <?php echo $accent_bg; ?>;
+		--mbb-accent-text: <?php echo $accent_text; ?>;
+		--mbb-shadow: <?php echo $shadow_css; ?>;
+		--mbb-scroll-shadow: <?php echo $scroll_shadow; ?>;
 		--mbb-scroll-bg: <?php echo $scroll_bg_color; ?>;
 		--mbb-scroll-icon: <?php echo $scroll_icon; ?>;
 		--mbb-font-size: <?php echo $font_size; ?>px;
 		--mbb-icon-size: <?php echo $icon_size; ?>px;
 		--mbb-height: <?php echo $bar_height; ?>px;
 		--mbb-radius: <?php echo $border_radius; ?>px;
+		--mbb-font-fluid: clamp(calc(var(--mbb-font-size) * 0.85), calc(var(--mbb-font-size) * 0.72 + 0.8vw), calc(var(--mbb-font-size) * 1.08));
+		--mbb-icon-fluid: clamp(calc(var(--mbb-icon-size) * 0.82), calc(var(--mbb-icon-size) * 0.72 + 1.5vw), calc(var(--mbb-icon-size) * 1.1));
+		--mbb-height-fluid: clamp(calc(var(--mbb-height) * 0.9), calc(var(--mbb-height) * 0.82 + 2.8vw), calc(var(--mbb-height) * 1.08));
 	}
 	.mbb-wrap,
 	.mbb-search-modal {
@@ -423,7 +831,7 @@ function mbb_render_footer_bar() {
 	}
 	@media (max-width: <?php echo $breakpoint; ?>px) {
 		body {
-			padding-bottom: calc(var(--mbb-height) + 26px + env(safe-area-inset-bottom, 0px)) !important;
+			padding-bottom: calc(var(--mbb-height-fluid) + 26px + env(safe-area-inset-bottom, 0px)) !important;
 		}
 		.aux-goto-top-btn {
 			display: none !important;
@@ -440,11 +848,11 @@ function mbb_render_footer_bar() {
 			display: block;
 			position: fixed;
 			bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-			left: 12px;
-			right: 12px;
+			left: clamp(8px, 3vw, 16px);
+			right: clamp(8px, 3vw, 16px);
 			z-index: 9998;
 			font-family: inherit;
-			direction: rtl;
+			direction: <?php echo $bar_dir; ?>;
 		}
 		.mbb-scroll-top {
 			position: absolute;
@@ -452,7 +860,7 @@ function mbb_render_footer_bar() {
 			left: 50%;
 			transform: translateX(-50%) translateY(8px);
 			width: 44px !important;
-			height: 32px !important;
+			height: 34px !important;
 			min-width: 0 !important;
 			min-height: 0 !important;
 			padding: 0 !important;
@@ -466,7 +874,7 @@ function mbb_render_footer_bar() {
 			display: flex;
 			align-items: center;
 			justify-content: center;
-			box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.08);
+			box-shadow: var(--mbb-scroll-shadow);
 			opacity: 0;
 			visibility: hidden;
 			pointer-events: none;
@@ -483,7 +891,7 @@ function mbb_render_footer_bar() {
 			height: 17px;
 			stroke: currentColor;
 			fill: none;
-			stroke-width: 2.1;
+			stroke-width: 2;
 			stroke-linecap: round;
 			stroke-linejoin: round;
 		}
@@ -497,14 +905,23 @@ function mbb_render_footer_bar() {
 			background: var(--mbb-bg);
 			border: 1px solid var(--mbb-border);
 			border-radius: var(--mbb-radius);
-			box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-			height: var(--mbb-height);
+			box-shadow: var(--mbb-shadow);
+			height: var(--mbb-height-fluid);
 			padding: 5px 6px;
 			box-sizing: border-box;
+		}
+		.mbb-nav.mbb-style-color_only,
+		.mbb-nav.mbb-style-icon_only,
+		.mbb-nav.mbb-style-top_line,
+		.mbb-nav.mbb-style-bottom_dot {
+			align-items: center;
+			gap: 0;
+			padding: 4px 6px;
 		}
 		.mbb-item {
 			flex: 1 1 0;
 			min-width: 0;
+			position: relative;
 			display: flex;
 			flex-direction: column;
 			align-items: center;
@@ -514,23 +931,24 @@ function mbb_render_footer_bar() {
 			color: var(--mbb-text);
 			background: transparent;
 			border: 0;
-			border-radius: calc(var(--mbb-radius) - 6px);
+			border-radius: max(0px, calc(var(--mbb-radius) - 6px));
 			font-family: inherit;
-			font-size: var(--mbb-font-size);
+			font-size: var(--mbb-font-fluid);
 			font-weight: 600;
 			line-height: 1.2;
 			padding: 4px 3px;
 			margin: 0;
 			cursor: pointer;
 			-webkit-tap-highlight-color: transparent;
-			transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+			transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
 		}
 		.mbb-item svg {
-			width: var(--mbb-icon-size);
-			height: var(--mbb-icon-size);
+			width: var(--mbb-icon-fluid);
+			height: var(--mbb-icon-fluid);
 			display: block;
 			flex-shrink: 0;
 			color: inherit;
+			transition: color 0.2s ease, transform 0.2s ease;
 		}
 		.mbb-item span {
 			display: block;
@@ -539,10 +957,66 @@ function mbb_render_footer_bar() {
 			text-overflow: ellipsis;
 			max-width: 100%;
 		}
-		.mbb-item.is-active,
-		.mbb-item:active {
+		/* Style 1: Filled background pill */
+		.mbb-style-filled .mbb-item.is-active,
+		.mbb-style-filled .mbb-item:active {
 			color: var(--mbb-active) !important;
 			background-color: var(--mbb-active-bg);
+		}
+		/* Style 2: Transparent — icon & label color */
+		.mbb-style-color_only .mbb-item.is-active,
+		.mbb-style-color_only .mbb-item:active {
+			color: var(--mbb-active) !important;
+			background-color: transparent;
+		}
+		/* Style 3: Transparent — SVG icon color only */
+		.mbb-style-icon_only .mbb-item.is-active,
+		.mbb-style-icon_only .mbb-item:active {
+			color: var(--mbb-text);
+			background-color: transparent;
+		}
+		.mbb-style-icon_only .mbb-item.is-active svg,
+		.mbb-style-icon_only .mbb-item:active svg {
+			color: var(--mbb-active) !important;
+			transform: scale(1.06);
+		}
+		/* Style 4: Transparent with colored outline border */
+		.mbb-style-outline .mbb-item.is-active,
+		.mbb-style-outline .mbb-item:active {
+			color: var(--mbb-active) !important;
+			background-color: transparent;
+			box-shadow: inset 0 0 0 1.5px var(--mbb-active);
+		}
+		/* Style 5: Top indicator line */
+		.mbb-style-top_line .mbb-item.is-active,
+		.mbb-style-top_line .mbb-item:active {
+			color: var(--mbb-active) !important;
+			background-color: transparent;
+		}
+		.mbb-style-top_line .mbb-item.is-active::before {
+			content: "";
+			position: absolute;
+			top: 0;
+			left: 50%;
+			transform: translateX(-50%);
+			width: 26px;
+			height: 3px;
+			border-radius: 999px;
+			background: var(--mbb-active);
+		}
+		/* Style 6: Bottom indicator dot */
+		.mbb-style-bottom_dot .mbb-item.is-active,
+		.mbb-style-bottom_dot .mbb-item:active {
+			color: var(--mbb-active) !important;
+			background-color: transparent;
+		}
+		.mbb-style-bottom_dot .mbb-item.is-active::after {
+			content: "";
+			width: 5px;
+			height: 5px;
+			border-radius: 999px;
+			background: var(--mbb-active);
+			margin-top: 1px;
 		}
 		.mbb-search-modal.is-open {
 			display: flex;
@@ -554,7 +1028,7 @@ function mbb_render_footer_bar() {
 			padding: 16px 14px calc(20px + env(safe-area-inset-bottom, 0px));
 			background: rgba(15, 23, 42, 0.56);
 			backdrop-filter: blur(4px);
-			direction: rtl;
+			direction: <?php echo $bar_dir; ?>;
 			font-family: inherit;
 		}
 		.mbb-search-sheet {
@@ -600,7 +1074,8 @@ function mbb_render_footer_bar() {
 			background: #F8FAFC;
 			border: 1px solid var(--mbb-border);
 			border-radius: 999px;
-			padding: 4px 12px 4px 5px;
+			padding-block: 4px;
+			padding-inline: 12px 5px;
 		}
 		.mbb-search-input {
 			flex: 1 1 auto;
@@ -620,8 +1095,8 @@ function mbb_render_footer_bar() {
 			height: 36px;
 			border-radius: 999px;
 			border: 0;
-			background: var(--mbb-active-bg);
-			color: var(--mbb-active);
+			background: var(--mbb-accent);
+			color: var(--mbb-accent-text);
 			display: inline-flex;
 			align-items: center;
 			justify-content: center;
@@ -660,9 +1135,9 @@ function mbb_render_footer_bar() {
 		}
 		.mbb-search-result-link:hover,
 		.mbb-search-result-link:active {
-			border-color: var(--mbb-active-bg);
-			background: var(--mbb-active-bg);
-			color: var(--mbb-active);
+			border-color: var(--mbb-accent);
+			background: var(--mbb-accent);
+			color: var(--mbb-accent-text);
 		}
 		.mbb-search-status {
 			padding: 10px 6px 2px;
@@ -671,29 +1146,51 @@ function mbb_render_footer_bar() {
 			text-align: center;
 		}
 	}
-	<?php if ( $breakpoint >= $tablet_min ) : ?>
-	@media (min-width: <?php echo $tablet_min; ?>px) and (max-width: <?php echo $breakpoint; ?>px) {
+	@media (max-width: 359px) {
+		.mbb-nav {
+			padding: 4px 3px;
+		}
+		.mbb-item {
+			padding: 3px 2px;
+			gap: 2px;
+		}
+	}
+	@media (min-width: 540px) and (max-width: 768px) {
 		.mbb-wrap {
 			left: 50%;
 			right: auto;
 			transform: translateX(-50%);
-			width: min(560px, calc(100% - 40px));
+			width: min(500px, calc(100% - 28px));
+		}
+	}
+	<?php if ( $breakpoint >= $tablet_min ) : ?>
+	@media (min-width: <?php echo $tablet_min; ?>px) and (max-width: <?php echo $breakpoint; ?>px) {
+		body {
+			padding-bottom: calc(<?php echo $tablet_height; ?>px + 26px + env(safe-area-inset-bottom, 0px)) !important;
+		}
+		.mbb-wrap {
+			left: 50%;
+			right: auto;
+			transform: translateX(-50%);
+			width: min(<?php echo $tablet_width; ?>px, calc(100% - 40px));
+			--mbb-height-fluid: <?php echo $tablet_height; ?>px;
+			--mbb-font-fluid: <?php echo $tablet_font; ?>px;
 		}
 		.mbb-nav {
-			padding: 5px 12px;
+			padding: 4px <?php echo $tablet_pad_x; ?>px;
 		}
 	}
 	<?php endif; ?>
 	</style>
 
-	<div class="mbb-wrap" id="mbbBar">
+	<div class="mbb-wrap" id="mbbBar" dir="<?php echo esc_attr( $bar_dir ); ?>">
 		<?php if ( ! empty( $settings['show_scroll_top'] ) ) : ?>
-		<button type="button" id="mbbScrollTop" class="mbb-scroll-top" aria-label="بازگشت به بالا">
+		<button type="button" id="mbbScrollTop" class="mbb-scroll-top" aria-label="<?php echo esc_attr( $strings['scrollTop'] ); ?>">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="6 11 12 5 18 11"></polyline></svg>
 		</button>
 		<?php endif; ?>
-		<nav class="mbb-nav" aria-label="منوی سریع موبایل">
-			<?php foreach ( $settings['items'] as $item ) : ?>
+		<nav class="mbb-nav mbb-style-<?php echo esc_attr( $active_style ); ?>" aria-label="<?php echo esc_attr( $strings['navLabel'] ); ?>">
+			<?php foreach ( $items as $item ) : ?>
 				<?php
 				$label = (string) ( $item['label'] ?? '' );
 				$type  = (string) ( $item['type'] ?? 'link' );
@@ -701,7 +1198,7 @@ function mbb_render_footer_bar() {
 				$svg   = (string) ( $item['svg'] ?? '' );
 				?>
 				<?php if ( 'search' === $type ) : ?>
-					<button type="button" class="mbb-item" data-mbb-action="search" aria-label="<?php echo esc_attr( $label ? $label : 'جستجو' ); ?>">
+					<button type="button" class="mbb-item" data-mbb-action="search" aria-label="<?php echo esc_attr( $label ? $label : $strings['searchSubmit'] ); ?>">
 						<?php echo $svg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 						<span><?php echo esc_html( $label ); ?></span>
 					</button>
@@ -725,15 +1222,15 @@ function mbb_render_footer_bar() {
 	</div>
 
 	<?php if ( $has_search_item ) : ?>
-	<div class="mbb-search-modal" id="mbbSearchModal" role="dialog" aria-modal="true" aria-labelledby="mbbSearchTitle" hidden>
+	<div class="mbb-search-modal" id="mbbSearchModal" role="dialog" aria-modal="true" aria-labelledby="mbbSearchTitle" dir="<?php echo esc_attr( $bar_dir ); ?>" hidden>
 		<div class="msmb-search-sheet mbb-search-sheet">
 			<div class="mbb-search-head">
-				<span class="mbb-search-title" id="mbbSearchTitle"><?php echo esc_html( sprintf( 'جستجو در %s', get_bloginfo( 'name' ) ) ); ?></span>
-				<button type="button" class="mbb-search-close" id="mbbSearchClose" aria-label="بستن جستجو">&times;</button>
+				<span class="mbb-search-title" id="mbbSearchTitle"><?php echo esc_html( sprintf( $strings['searchTitleFmt'], get_bloginfo( 'name' ) ) ); ?></span>
+				<button type="button" class="mbb-search-close" id="mbbSearchClose" aria-label="<?php echo esc_attr( $strings['searchClose'] ); ?>">&times;</button>
 			</div>
 			<form class="mbb-search-form" action="<?php echo esc_url( $home_url ); ?>" method="get">
-				<input type="search" name="s" id="mbbSearchInput" class="mbb-search-input" placeholder="عبارت مورد نظر را بنویسید..." autocomplete="off" />
-				<button type="submit" class="mbb-search-submit" aria-label="جستجو">
+				<input type="search" name="s" id="mbbSearchInput" class="mbb-search-input" placeholder="<?php echo esc_attr( $strings['searchPlaceholder'] ); ?>" autocomplete="off" />
+				<button type="submit" class="mbb-search-submit" aria-label="<?php echo esc_attr( $strings['searchSubmit'] ); ?>">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
 				</button>
 			</form>

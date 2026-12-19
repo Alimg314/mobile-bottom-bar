@@ -13,18 +13,17 @@
 
 ## English — Simpler Creation & Control of a Mobile Bottom Menu Bar
 
-**Mobile Bottom Bar** is a lightweight, theme-independent WordPress plugin built for **simpler creation and effortless control of a mobile bottom navigation menu bar**. Instead of writing custom theme templates or heavy CSS/JS snippets, you can design, organize, and preview your mobile bottom menu directly from the WordPress dashboard.
+**Mobile Bottom Bar** is a lightweight, theme-independent WordPress plugin built for **simpler creation and effortless control of a mobile bottom navigation menu bar**. Design, organize, localize, and preview your mobile & tablet bottom menu directly from the WordPress dashboard—no custom CSS/JS required.
 
 ### Key Features
 
-- **Accurate True-to-Scale Mobile Live Preview (`390 × 844 px`):** Watch every change to colors, font size, SVG icon size, bar height, border radius, scroll-to-top tab, and menu items update immediately inside a proportional mobile viewport that stays sticky alongside all settings—including the Menu Items editor.
-- **Collapsible Menu Item Editor (Accordion):** Each menu item stays neatly collapsed with its icon, title, and target summary, expanding on click to edit its label, action type, URL, and inline SVG—plus an **Expand All / Collapse All** toggle.
-- **Full Color Customization:** Configure bar background, border, default text/icon, active text/icon, active pill background, and scroll-to-top button colors with WordPress Color Picker.
-- **3 Flexible Action Types per Item:**
-  1. **Custom Page Link** (automatic active state matching by URL path)
-  2. **Home Page (Auto-Detected)** — automatically resolves `home_url('/')` and `is_front_page()` / `is_home()`
-  3. **Standalone Live Search Modal** — built-in slide-up search sheet powered by the WordPress REST API (`/wp-json/wp/v2/search`) with standard `/?s=...` fallback (no page-builder widget required)
-- **Mobile Header Cleanup & Custom CSS:** Hide redundant theme hamburger toggles or header elements below your chosen breakpoint (`480–1440 px`) and add mobile-only custom CSS.
+- **Multi-Device True-to-Scale Live Preview (`360px` / `390px` / `768px`):** Switch between compact phone (`360×780`), standard phone (`390×844`), and tablet (`768×1024`) inside a sticky proportional preview alongside all settings—including the Menu Items editor.
+- **6 Active Item Styles:** Choose between **Filled Pill**, **Transparent (Icon & Label Color)**, **Transparent (Icon Color Only)**, **Colored Outline Border**, **Top Indicator Line**, and **Bottom Indicator Dot**.
+- **Built-in Multilingual Support (WPML & Polylang):** Automatically detects active languages (`fa`, `en`, `ar`, `tr`, `ru`, …), gives each language its own Menu Items tab, adapts `RTL`/`LTR` direction and UI strings automatically, and uses exact root matching for language home paths (`/en`, `/ar`, `/tr`).
+- **Fluid Responsive Scaling:** Font size, SVG icon size, and bar height smoothly scale across phone widths (`320px–768px`) using CSS `clamp()`, plus dedicated **Tablet View Settings** (max width, height, font size, horizontal padding).
+- **Shadow & Color Controls:** Customize every bar color plus **Shadow Color & Intensity** (`0%–40%`).
+- **One-Click Mobile Header Cleanup:** Simple checkboxes to hide redundant mobile hamburger toggles and header search boxes—while keeping optional advanced CSS selectors neatly collapsed.
+- **Collapsible Menu Item Editor (Accordion):** Each menu item starts collapsed with its icon, title, and target summary, expanding on click (with **Expand All / Collapse All**).
 - **One-Click WordPress Auto-Updates via GitHub Releases:** Checks [`Alimg314/mobile-bottom-bar`](https://github.com/Alimg314/mobile-bottom-bar) directly from the WordPress Plugins screen.
 
 ### Quick Installation
@@ -35,7 +34,7 @@
 
 ### Requirements
 
-- **Current Version:** `1.2.0`
+- **Current Version:** `1.3.0`
 - **WordPress:** `6.0+` (tested up to `6.7`)
 - **PHP:** `7.4+`
 - **Author:** Ali Moghiseh — [amoghise.ir](https://amoghise.ir)
@@ -48,19 +47,18 @@
 
 ## فارسی — افزونه ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل
 
-افزونه **نوار پایین موبایل (Mobile Bottom Bar)** یک افزونه سبک و مستقل برای وردپرس است که برای **ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل و تبلت** طراحی شده است؛ به‌طوری که بدون نیاز به کدنویسی یا وابستگی به قالب و صفحه‌ساز، می‌توانید ظاهر، چیدمان و گزینه‌های منوی پایین موبایل را به‌سادگی در پیشخوان وردپرس بسازید و مدیریت کنید. ساخته‌شده توسط **[علی مقیسه](https://amoghise.ir)**.
+افزونه **نوار پایین موبایل (Mobile Bottom Bar)** یک افزونه سبک و مستقل برای وردپرس است که برای **ساخت و کنترل ساده‌تر نوار منوی پایین در موبایل و تبلت** طراحی شده است؛ به‌طوری که بدون نیاز به کدنویسی یا وابستگی به قالب و صفحه‌ساز، می‌توانید ظاهر، استایل گزینه فعال، سایه، زبان‌ها و چیدمان منو را به‌سادگی در پیشخوان وردپرس بسازید و مدیریت کنید. ساخته‌شده توسط **[علی مقیسه](https://amoghise.ir)**.
 
 ### امکانات کلیدی
 
-- **پیش‌نمایش زنده موبایل با ابعاد دقیق (`390 × 844 px`):** مشاهده آنی و واقعی تغییرات رنگ‌ها، سایز فونت، اندازه آیکون‌ها، ارتفاع نوار، گردی گوشه‌ها، دکمه بازگشت به بالا و گزینه‌ها در یک قاب استاندارد موبایل که در کنار تمام تنظیمات (از جمله گزینه‌های منو) به‌صورت چسبان همراه صفحه باقی می‌ماند.
-- **تنظیمات جمع‌شونده برای گزینه‌های منو (Accordion):** هر گزینه به‌صورت خلاصه و جمع‌شده نمایش داده می‌شود و با کلیک روی آن باز می‌شود تا عنوان، نوع عملکرد، لینک و کد SVG آن را ویرایش کنید (همراه با دکمه **باز کردن / بستن همه**).
-- **شخصی‌سازی کامل رنگ‌ها:** رنگ پس‌زمینه نوار، حاشیه، متن/آیکون عادی، متن/آیکون فعال، پس‌زمینه گزینه فعال و دکمه بازگشت به بالا.
-- **۳ نوع عملکرد برای هر گزینه:**
-  1. **لینک صفحه دلخواه** (هایلایت خودکار بر اساس مسیر URL)
-  2. **صفحه اصلی (تشخیص خودکار)** — تشخیص خودکار آدرس صفحه اصلی سایت (`home_url('/')` / `is_front_page()`)
-  3. **جستجوی زنده مستقل** — پنجره جستجوی کشویی متصل به WordPress REST API (`/wp-json/wp/v2/search`) و فرم استاندارد `/?s=...` (بدون نیاز به المنتور یا ابزارک جستجوی قالب)
-- **کنترل هدر موبایل:** امکان مخفی‌سازی منوی همبرگری یا بخش‌های اضافه هدر در موبایل با سلکتور CSS + باکس استایل سفارشی موبایل.
-- **آپدیت خودکار وردپرس از گیت‌هاب:** بررسی مستقیم انتشارهای جدید (`GitHub Releases`) و نمایش اعلان به‌روزرسانی یک‌کلیکه در صفحه افزونه‌های وردپرس.
+- **پیش‌نمایش زنده چنداندازه (`360px` / `390px` / `768px`):** جابه‌جایی آنی بین موبایل کوچک (`360×780`)، موبایل استاندارد (`390×844`) و تبلت (`768×1024`) در کنار تمام بخش‌های تنظیمات (به‌صورت چسبان) با مقیاس واقعی و جهت خودکار `RTL/LTR`.
+- **۶ استایل برای گزینه فعال:** کادر رنگی پر، شفاف (رنگ آیکون و متن)، شفاف (فقط رنگ آیکون)، کادر توخالی با حاشیه رنگی، خط نشانگر بالا و نقطه نشانگر پایین.
+- **پشتیبانی خودکار چندزبانگی (WPML و Polylang):** تشخیص خودکار زبان‌های سایت، تب اختصاصی گزینه‌های منو برای هر زبان (همراه با دکمه کپی از زبان پیش‌فرض)، تطبیق خودکار `RTL/LTR` و تشخیص دقیق صفحه خانه زبان‌ها (`/en`، `/ar`، `/tr`).
+- **طراحی کاملاً ریسپانسیو و سیال:** مقیاس‌بندی خودکار سایز فونت، آیکون و ارتفاع نوار بین `320px` تا `768px` با `clamp()` به همراه بخش اختصاصی **تنظیمات نمای تبلت**.
+- **تنظیم کامل رنگ و سایه:** تغییر تمام رنگ‌ها به همراه کنترل **رنگ و شدت سایه نوار (`0%` تا `40%`)**.
+- **پاکسازی ساده هدر موبایل:** دو تیک آماده برای مخفی‌سازی خودکار دکمه منوی همبرگری (☰) و باکس جستجوی هدر در موبایل (همراه با بخش جمع‌شونده تنظیمات پیشرفته CSS برای کاربران حرفه‌ای).
+- **تنظیمات جمع‌شونده برای گزینه‌های منو (Accordion):** هر گزینه به‌صورت خلاصه و جمع‌شده نمایش داده می‌شود و با کلیک باز می‌شود (همراه با دکمه **باز کردن / بستن همه**).
+- **آپدیت خودکار وردپرس از گیت‌هاب:** بررسی مستقیم انتشارهای جدید (`GitHub Releases`) و به‌روزرسانی یک‌کلیکه در صفحه افزونه‌های وردپرس.
 
 ### نصب سریع
 
@@ -70,7 +68,7 @@
 
 ### مشخصات فنی
 
-- **نسخه فعلی:** `1.2.0`
+- **نسخه فعلی:** `1.3.0`
 - **حداقل نسخه وردپرس:** `6.0` (تست‌شده تا `6.7`)
 - **حداقل نسخه PHP:** `7.4`
 - **سازنده:** علی مقیسه — [amoghise.ir](https://amoghise.ir)
@@ -83,19 +81,18 @@
 
 ## Русский — Более простое создание и управление нижней панелью меню на мобильных устройствах
 
-**Mobile Bottom Bar** — это лёгкий, независимый от темы плагин для WordPress, созданный для **более простого создания и удобного управления нижней панелью навигационного меню на мобильных устройствах и планшетах**. Вы можете без единой строчки кода настроить внешний вид, цвета, размеры и пункты меню прямо из консоли WordPress.
+**Mobile Bottom Bar** — это лёгкий, независимый от темы плагин для WordPress, созданный для **более простого создания и удобного управления нижней панелью навигационного меню на мобильных устройствах и планшетах**. Настраивайте стили, языки, цвета, тени и размеры прямо из консоли WordPress без написания кода.
 
 ### Основные возможности
 
-- **Точный живой предпросмотр экрана телефона (`390 × 844 px`):** мгновенное отображение любых изменений цветов, размера шрифта и иконок SVG, высоты панели, скругления углов, кнопки прокрутки вверх и пунктов меню в реальных пропорциях мобильного экрана. Предпросмотр остаётся закреплённым (sticky) сбоку на протяжении всей страницы настроек, включая блок пунктов меню.
-- **Сворачиваемый редактор пунктов меню (аккордеон):** каждый пункт меню отображается компактно (иконка, заголовок и целевая ссылка) и раскрывается по клику для редактирования названия, типа действия, URL и SVG-кода — также доступна кнопка **Открыть все / Свернуть все**.
-- **Полная настройка цветовой схемы:** фон панели, граница, цвет обычного текста и иконок, цвет активного элемента, фон активного элемента и цвета кнопки «Наверх».
-- **3 типа действий для каждого пункта меню:**
-  1. **Произвольная ссылка** (автоматическая подсветка активного пути URL)
-  2. **Главная страница (автоопределение)** — автоматически определяет `home_url('/')` и `is_front_page()` / `is_home()`
-  3. **Встроенный живой поиск** — выдвижное окно поиска через WordPress REST API (`/wp-json/wp/v2/search`) с резервным переходом на стандартную форму `/?s=...`
-- **Контроль мобильной шапки и свой CSS:** скрытие лишних элементов шапки темы (например, кнопки-гамбургера) ниже заданного брейкпоинта (`480–1440 px`) и поле для мобильного CSS.
-- **Автообновления WordPress через GitHub Releases:** прямая проверка новых релизов в репозитории [`Alimg314/mobile-bottom-bar`](https://github.com/Alimg314/mobile-bottom-bar) и обновление в один клик из админки WordPress.
+- **Точный живой предпросмотр для 3 экранов (`360px` / `390px` / `768px`):** мгновенное переключение между компактным телефоном (`360×780`), стандартным смартфоном (`390×844`) и планшетом (`768×1024`) в закреплённой боковой панели.
+- **6 стилей активного пункта меню:** залитая плашка, прозрачный фон (цвет иконки и текста), прозрачный фон (только цвет иконки), цветная рамка (outline), верхняя линия-индикатор и нижняя точка.
+- **Встроенная поддержка мультиязычности (WPML и Polylang):** отдельные вкладки пунктов меню для каждого языка, автоматическое переключение `RTL`/`LTR` и точное определение главной страницы для языковых префиксов (`/en`, `/ar`, `/tr`).
+- **Адаптивное масштабирование и настройки для планшета:** плавное изменение размера шрифта, иконок и высоты через `clamp()` (`320px–768px`) плюс отдельные параметры для планшетной версии (`769px` и выше).
+- **Настройка цветов и теней:** полный контроль цветовой схемы, а также цвета и интенсивности тени панели (`0%–40%`).
+- **Упрощённая очистка мобильной шапки:** готовые флажки для скрытия кнопки-гамбургера и поля поиска в шапке на мобильных устройствах.
+- **Сворачиваемый редактор пунктов меню (аккордеон):** компактный список с раскрытием по клику и кнопкой **Открыть все / Свернуть все**.
+- **Автообновления WordPress через GitHub Releases:** прямая проверка новых релизов в репозитории [`Alimg314/mobile-bottom-bar`](https://github.com/Alimg314/mobile-bottom-bar) и обновление в один клик.
 
 ### Быстрая установка
 
@@ -105,7 +102,7 @@
 
 ### Технические требования
 
-- **Текущая версия:** `1.2.0`
+- **Текущая версия:** `1.3.0`
 - **Минимальная версия WordPress:** `6.0` (протестировано до `6.7`)
 - **Минимальная версия PHP:** `7.4`
 - **Автор:** Али Могисе (Ali Moghiseh) — [amoghise.ir](https://amoghise.ir)
